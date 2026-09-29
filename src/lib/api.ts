@@ -1,0 +1,89 @@
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
+import { API_BASE } from "./config";
+import { auth } from "./auth.svelte";
+
+export interface User {
+    id: string;
+    userName: string;
+    email: string | null;
+    createdAt: string;
+    lastLoginAt: string | null;
+    lockoutEnd: string | null;
+    roles: string[];
+}
+
+export interface Role {
+    id: string;
+    name: string;
+}
+
+export type PublicationStatus = "Visible" | "Hidden";
+
+export interface PackagePublicationStatus {
+    id: string;
+    packageId: string;
+    status: PublicationStatus;
+    updatedAt: string;
+}
+
+export class ApiError extends Error {
+    constructor(
+        message: string,
+        readonly status: number
+    ) {
+        super(message);
+        this.name = "ApiError";
+    }
+
+    static async fromResponse(response: Response): Promise<ApiError> {
+        let message = response.statusText || `Request failed (${response.status}).`;
+        try {
+            const body = await response.json();
+            if (typeof body?.message === "string" && body.message) {
+                message = body.message;
+            }
+            // ASP.NET Core ValidationProblemDetails: { errors: { code: [description, ...] } }
+            if (body?.errors && typeof body.errors === "object") {
+                const details = Object.values(body.errors)
+                    .flat()
+                    .filter((detail) => typeof detail === "string" && detail);
+                if (details.length > 0) message = details.join(" ");
+            }
+        } catch {
+            // Not a JSON error body.
+        }
+        return new ApiError(message, response.status);
+    }
+}
+
+/**
+ * Calls the backend API with the current access token. On a 401, refreshes the session
+ * once and retries; if that fails, signs out and redirects to the login page.
+ */
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const response = await doFetch(path, init);
+
+    if (response.status === 401 && !path.startsWith("/api/auth/")) {
+        if (await auth.refresh()) {
+            return consume<T>(await doFetch(path, init));
+        }
+        await goto(resolve("/login"));
+        throw new ApiError("Your session has expired.", 401);
+    }
+
+    return consume<T>(response);
+}
+
+async function doFetch(path: string, init: RequestInit): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (init.body) headers.set("Content-Type", "application/json");
+    const token = auth.tokens?.accessToken;
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(`${API_BASE}${path}`, { ...init, headers });
+}
+
+async function consume<T>(response: Response): Promise<T> {
+    if (!response.ok) throw await ApiError.fromResponse(response);
+    return (response.status === 204 ? undefined : await response.json()) as T;
+}
