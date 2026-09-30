@@ -7,7 +7,6 @@
 
     import Gamepad2Icon from "@lucide/svelte/icons/gamepad-2";
     import UsersIcon from "@lucide/svelte/icons/users";
-    import PackageIcon from "@lucide/svelte/icons/package";
     import MonitorIcon from "@lucide/svelte/icons/monitor";
     import LogOutIcon from "@lucide/svelte/icons/log-out";
 
@@ -15,7 +14,6 @@
 
     const navItems = [
         { href: "/users", label: "Users", icon: UsersIcon },
-        { href: "/packages", label: "Publication Status", icon: PackageIcon },
         { href: "/pcs", label: "Remote PCs", icon: MonitorIcon }
     ] as const;
 

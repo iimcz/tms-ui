@@ -51,6 +51,10 @@
 
     async function save() {
         error = "";
+        if (selectedRoles.length === 0) {
+            error = "Select at least one role.";
+            return;
+        }
         try {
             if (editingUser) {
                 await api(`/api/users/${editingUser.id}`, {
@@ -175,6 +179,7 @@
                         </label>
                     {/each}
                 </div>
+                <p class="text-sm opacity-60">At least one role is required.</p>
             </fieldset>
         </article>
         <footer class="flex justify-end gap-2 p-4">

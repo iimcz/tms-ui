@@ -18,13 +18,58 @@ export interface Role {
     name: string;
 }
 
-export type PublicationStatus = "Visible" | "Hidden";
-
-export interface PackagePublicationStatus {
+export interface RemotePc {
     id: string;
-    packageId: string;
-    status: PublicationStatus;
-    updatedAt: string;
+    deviceId: string;
+    registeredIp: string;
+    registeredAt: string;
+}
+
+export interface PcHealth {
+    deviceId: string;
+    online: boolean;
+    latencyMs: number | null;
+}
+
+export interface PackageState {
+    kind: string;
+    progressPercent: number | null;
+}
+
+export interface PcGame {
+    id: string | null;
+    name: string | null;
+    gameJson: string;
+    state: PackageState;
+}
+
+export interface PcKiosk {
+    id: string;
+    state: PackageState;
+}
+
+export interface GamePackage {
+    id: string;
+    name: string;
+}
+
+export interface Kiosk {
+    id: string;
+}
+
+/** Per-PC outcome of a fan-out action (import/delete/copy); one PC failing never fails the request. */
+export interface FanOutResult {
+    deviceId: string;
+    success: boolean;
+    error: string | null;
+}
+
+export interface CopyResult {
+    deviceId: string;
+    success: boolean;
+    gamesImported: number;
+    kiosksImported: number;
+    error: string | null;
 }
 
 export class ApiError extends Error {
