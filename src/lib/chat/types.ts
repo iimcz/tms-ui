@@ -18,6 +18,31 @@ export interface ResourceRef {
     includeDescendants: boolean;
 }
 
+/** A node of the resource tree, as `GET /api/chat/resources` returns it. */
+export interface ResourceNode {
+    kind: ResourceKind;
+    id: string;
+    label: string;
+    hasChildren: boolean;
+    /** Labels of the ancestors. Set on search results only, which show without their tree. */
+    path?: string[];
+}
+
+export type ProcessingStatus = "processing" | "ready" | "failed";
+
+/** Pre-processing state of one resource or document in a chat session. */
+export interface ItemStatus {
+    /** `<kind>:<id>` for resources, the document id for documents. */
+    key: string;
+    status: ProcessingStatus;
+    error?: string;
+}
+
+/** The unique key of a resource. The same Paratext has the same key in each tree position. */
+export function resourceKey(resource: { kind: ResourceKind; id: string }): string {
+    return `${resource.kind}:${resource.id}`;
+}
+
 export interface Usage {
     promptTokens: number;
     completionTokens: number;

@@ -153,29 +153,35 @@ Work
 └── Paratext                (linked to the work)
 ```
 
-- Use the Skeleton `TreeView` (Zag.js). It supports tri-state checkboxes
-  (`checkedValue`, `toggleChecked`) and lazy children (`loadChildren`). Skeleton has no
-  checkbox anatomy part, so render the checkbox with the node props from `useTreeView`.
+- Use a custom tree (`ResourceTree.svelte`, `selection.svelte.ts`), not the Skeleton
+  `TreeView`. The Zag checkbox model computes a branch state from its loaded children. It
+  cannot check a branch whose children are not loaded, and the cascade needs that.
 - Show different icons for Work, Work version and Paratext. Show the versions first.
 - Load the children of a node only when the user expands it.
-- Search box above the tree. Search goes to the backend.
+- Search box above the tree. Search goes to the backend. Search results show as a flat list
+  of any kind, each with its path.
 - A selection panel next to the tree shows the selected items as removable chips.
 
 Selection (cascade):
 
 - If the user checks a node, all its descendants are checked. A parent with some checked
   descendants shows the indeterminate state.
-- If all descendants of a node are checked, store only the node, with
+- If all children of a node are checked, store only the node, with
   `includeDescendants: true`. The children are not always loaded, so the server expands
   the reference. Children that the archive adds later are included too.
 - Otherwise store the checked descendants one by one.
+- Unchecking a node inside a checked parent replaces the parent with the siblings along
+  the path.
 
 Duplicate Paratexts:
 
-- The same Paratext can show in more than one place in the tree. Tree node ids are paths
-  (`work:<id>/version:<id>/paratext:<id>`), so each node id is unique.
-- The resource key is `paratext:<id>`. If the user checks a Paratext in one place, the
-  tree checks all nodes with the same key. The selection contains the Paratext once.
+- The same Paratext can show in more than one place in the tree. Expanded state is kept by
+  tree position (`work:<id>/workVersion:<id>/paratext:<id>`).
+- Checked state is kept by resource key (`paratext:<id>`). A node is checked when a
+  selected reference covers its key: the reference itself, or a loaded descendant of it.
+  Thus a Paratext shows the same state in each place.
+- Unchecking a Paratext removes it from every reference that covers it. The selection
+  contains each Paratext once.
 
 Each stored resource is `{ kind, id, label, path, includeDescendants }`. The label and path
 let the UI show the resource without a call to the archive.
@@ -500,7 +506,9 @@ GET    /api/chat/model
        → { model, contextWindow, supportsImages, acceptedDocumentTypes, maxDocumentBytes }
 
 GET    /api/chat/resources?parentKind=&parentId=&search=
-       → [{ kind: "work"|"workVersion"|"paratext", id, label, hasChildren }]
+       → [{ kind: "work"|"workVersion"|"paratext", id, label, hasChildren, path? }]
+       No parameters: the Works. With parentKind and parentId: the children of that node.
+       With search: matches of any kind, each with `path` (the labels of its ancestors).
 
 POST   /api/chat/sessions
        body: { resources: ResourceRef[] }
@@ -555,9 +563,13 @@ src/lib/chat/
     types.ts                  Conversation, ChatMessage, Attachment, ResourceRef, ChatEvent
     db.ts                     IndexedDB access (stores: conversations, messages, blobs)
     conversations.svelte.ts   Reactive store: list, create, rename, delete, append
-    client.ts                 ChatClient interface + HTTP implementation (fetch + SSE parser)
+    api.ts                    ChatApi interface (§4) + HTTP implementation; PUBLIC_CHAT_MOCK
+                              selects the mock
+    client.ts                 Turn client: fetch + SSE parser, reconnect
     session.ts                Chat session create, status polling, recovery (§2.5)
-    mock.ts                   Mock ChatClient, mock archive tree, mock pre-processing
+    selection.svelte.ts       Cascading selection model of the resource tree (§2.7)
+    autonomy.ts               Autonomy level names, descriptions, confidence badges
+    mock.ts                   Mock ChatApi, mock archive tree, mock pre-processing
     tokens.ts                 Token estimate and threshold helpers
     attachments.ts            Image downscale, document type check, upload
 src/lib/components/chat/

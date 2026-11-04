@@ -37,7 +37,8 @@ fix everything they report.** A commit must not be created while any of the thre
   `roles`, `hasRole()` and `userId` from the access token
 - `src/lib/config.ts` — `API_BASE` from `PUBLIC_API_URL`
 - `src/lib/chat` — Assistant data layer: types, IndexedDB (`idb`), conversation store with
-  tab sync. Design and phases: `CHAT_PLAN.md`
+  tab sync, `/api/chat` client (`api.ts`), resource selection model. Design and phases:
+  `CHAT_PLAN.md`. `PUBLIC_CHAT_MOCK=true` swaps the API for an in-browser mock (`mock.ts`)
 - `src/routes/(auth)/login` — the only unauthenticated page
 - `src/routes/(app)` — dashboard shell (sidebar nav filtered by role); `/` redirects by role
 - `src/routes/(app)/(admin)` — Administrator-only pages (users, pcs); its layout redirects

@@ -1,0 +1,198 @@
+// In-browser stand-in for /api/chat, selected by PUBLIC_CHAT_MOCK. The archive data is
+// invented but has the mas-asec shape (CHAT_PLAN.md §2.7): Guid ids for Works and versions,
+// integer ids for Paratexts, and Paratexts linked to more than one Work or version.
+
+import type { ChatApi } from "./api";
+import { newId } from "./ids";
+import { resourceKey, type ResourceNode } from "./types";
+
+interface MockVersion {
+    id: string;
+    label: string;
+    paratexts: number[];
+}
+
+interface MockWork {
+    id: string;
+    label: string;
+    versions: MockVersion[];
+    paratexts: number[];
+}
+
+/** Stable ids, so stored conversations still match the data after a reload. */
+function guid(n: number): string {
+    return `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+}
+
+const PARATEXTS = new Map<number, string>([
+    [1001, "Tunnel Runner — manual (EN)"],
+    [1002, "Tunnel Runner — box scan"],
+    [1003, "Review in Score magazine, 1993/04"],
+    [1004, "Tunnel Runner 1.1 — readme.txt"],
+    [1005, "Star Courier — manual (CZ)"],
+    [1006, "Star Courier — interview with the authors"],
+    [1007, "Star Courier — map poster"],
+    [1008, "Comparison of 8-bit ports, Excalibur 1994"],
+    [1009, "Orchard Keeper — design document"],
+    [1010, "Orchard Keeper — cover letter to the publisher"],
+    [1011, "Orchard Keeper — release notes 2.0"],
+    [1012, "Clockwork Harbour — walkthrough"],
+    [1013, "Clockwork Harbour — soundtrack liner notes"],
+    [1014, "Programmer's diary, 1991–1992"]
+]);
+
+const WORKS: MockWork[] = [
+    {
+        id: guid(1),
+        label: "Tunnel Runner",
+        paratexts: [1003, 1014],
+        versions: [
+            { id: guid(101), label: "Tunnel Runner 1.0 (DOS)", paratexts: [1001, 1002] },
+            { id: guid(102), label: "Tunnel Runner 1.1 (DOS)", paratexts: [1001, 1004] },
+            { id: guid(103), label: "Tunnel Runner (Amiga)", paratexts: [] }
+        ]
+    },
+    {
+        id: guid(2),
+        label: "Star Courier",
+        paratexts: [1006, 1008],
+        versions: [
+            { id: guid(201), label: "Star Courier (ZX Spectrum)", paratexts: [1005, 1007] },
+            { id: guid(202), label: "Star Courier (Atari 800)", paratexts: [1005, 1008] }
+        ]
+    },
+    {
+        id: guid(3),
+        label: "Orchard Keeper",
+        paratexts: [1009, 1010],
+        versions: [
+            { id: guid(301), label: "Orchard Keeper 1.0 (Windows)", paratexts: [] },
+            { id: guid(302), label: "Orchard Keeper 2.0 (Windows)", paratexts: [1011] }
+        ]
+    },
+    {
+        id: guid(4),
+        label: "Clockwork Harbour",
+        paratexts: [1012, 1013, 1014],
+        versions: [{ id: guid(401), label: "Clockwork Harbour (DOS)", paratexts: [1012] }]
+    },
+    // Works without versions or paratexts, so the list is long enough to need scrolling.
+    ...Array.from({ length: 24 }, (_, index) => ({
+        id: guid(500 + index),
+        label: `Untitled prototype #${index + 1}`,
+        paratexts: [],
+        versions:
+            index % 3 === 0
+                ? [
+                      {
+                          id: guid(5000 + index),
+                          label: `Prototype #${index + 1} (DOS)`,
+                          paratexts: []
+                      }
+                  ]
+                : []
+    }))
+];
+
+function workNode(work: MockWork): ResourceNode {
+    return {
+        kind: "work",
+        id: work.id,
+        label: work.label,
+        hasChildren: work.versions.length + work.paratexts.length > 0
+    };
+}
+
+function versionNode(version: MockVersion): ResourceNode {
+    return {
+        kind: "workVersion",
+        id: version.id,
+        label: version.label,
+        hasChildren: version.paratexts.length > 0
+    };
+}
+
+function paratextNode(id: number): ResourceNode {
+    return {
+        kind: "paratext",
+        id: String(id),
+        label: PARATEXTS.get(id) ?? `#${id}`,
+        hasChildren: false
+    };
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, ms);
+        signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+        });
+    });
+}
+
+function search(text: string): ResourceNode[] {
+    const needle = text.trim().toLowerCase();
+    if (!needle) return WORKS.map(workNode);
+
+    const results: ResourceNode[] = [];
+    const seenParatexts = new Set<number>();
+    const addParatexts = (ids: number[], path: string[]) => {
+        for (const id of ids) {
+            if (seenParatexts.has(id) || !PARATEXTS.get(id)?.toLowerCase().includes(needle)) {
+                continue;
+            }
+            seenParatexts.add(id);
+            results.push({ ...paratextNode(id), path });
+        }
+    };
+    for (const work of WORKS) {
+        if (work.label.toLowerCase().includes(needle))
+            results.push({ ...workNode(work), path: [] });
+        for (const version of work.versions) {
+            if (version.label.toLowerCase().includes(needle)) {
+                results.push({ ...versionNode(version), path: [work.label] });
+            }
+            addParatexts(version.paratexts, [work.label, version.label]);
+        }
+        addParatexts(work.paratexts, [work.label]);
+    }
+    return results;
+}
+
+export const mockChatApi: ChatApi = {
+    async searchResources(text, signal) {
+        await delay(250, signal);
+        return search(text);
+    },
+
+    async children(kind, id, signal) {
+        await delay(400, signal);
+        if (kind === "work") {
+            const work = WORKS.find((item) => item.id === id);
+            if (!work) return [];
+            // Versions first (CHAT_PLAN.md §2.7).
+            return [...work.versions.map(versionNode), ...work.paratexts.map(paratextNode)];
+        }
+        if (kind === "workVersion") {
+            const version = WORKS.flatMap((work) => work.versions).find((item) => item.id === id);
+            return version ? version.paratexts.map(paratextNode) : [];
+        }
+        return [];
+    },
+
+    async createSession(resources) {
+        await delay(300);
+        return {
+            sessionId: newId(),
+            items: resources.map((resource) => ({
+                key: resourceKey(resource),
+                status: "processing" as const
+            }))
+        };
+    },
+
+    async deleteSession() {
+        await delay(100);
+    }
+};

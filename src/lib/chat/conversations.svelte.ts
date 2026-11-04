@@ -1,3 +1,4 @@
+import { chatApi } from "./api";
 import { deleteConversation, openChatDb, type ChatDb } from "./db";
 import { newId } from "./ids";
 import type { AutonomyLevel, Conversation, ResourceRef } from "./types";
@@ -98,10 +99,20 @@ class ConversationStore {
         await this.#put({ ...conversation, title: trimmed });
     }
 
+    async setSessionId(id: string, sessionId: string | null): Promise<void> {
+        const conversation = this.get(id);
+        if (!conversation || conversation.sessionId === sessionId) return;
+        await this.#put({ ...conversation, sessionId });
+    }
+
     async remove(id: string): Promise<void> {
+        const sessionId = this.get(id)?.sessionId;
         await deleteConversation(this.#requireDb(), id);
         this.list = this.list.filter((conversation) => conversation.id !== id);
         this.#post({ type: "conversation", id });
+        // The server frees the pre-processed data. The server also deletes idle sessions,
+        // so a failure here is not an error for the user.
+        if (sessionId) chatApi.deleteSession(sessionId).catch(() => {});
     }
 
     async #put(conversation: Conversation): Promise<void> {
