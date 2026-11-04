@@ -3,10 +3,11 @@
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import AutonomyMenu from "$lib/components/chat/AutonomyMenu.svelte";
+    import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import { conversations } from "$lib/chat/conversations.svelte";
     import { loadMessages } from "$lib/chat/messages";
     import { chatModel } from "$lib/chat/model.svelte";
-    import { ensureSession } from "$lib/chat/session";
+    import { ensureSession, recovering, recoverSession } from "$lib/chat/session";
     import { processing } from "$lib/chat/processing.svelte";
     import { contextLevel, estimateTokens, TOKENS_PER_IMAGE, usedTokens } from "$lib/chat/tokens";
     import { turns } from "$lib/chat/turns.svelte";
@@ -64,10 +65,16 @@
     let dragging = $state(false);
 
     // Loads the pre-processing state of the session, and polls while items are not ready.
+    // When the server lost the session, creates it again (CHAT_PLAN.md §2.5).
     $effect(() => {
         const sessionId = conversation?.sessionId;
-        if (!sessionId) return;
-        processing.watch(sessionId);
+        const id = conversationId;
+        if (!sessionId || !id) return;
+        processing.watch(sessionId, () => {
+            recoverSession(id, sessionId).catch((e) => {
+                error = `Cannot prepare the resources again: ${e instanceof Error ? e.message : String(e)}`;
+            });
+        });
         return () => processing.stop(sessionId);
     });
 
@@ -193,6 +200,12 @@
                 onunpindocument={(attachmentId) =>
                     run(() => conversations.unpinDocument(conversation.id, attachmentId))}
             />
+            {#if recovering.has(conversation.id)}
+                <p class="flex items-center gap-2 text-sm text-warning-600-400" role="status">
+                    <LoaderIcon class="size-4 animate-spin" />
+                    The server lost the prepared resources. Preparing them again…
+                </p>
+            {/if}
         {/if}
     </header>
 

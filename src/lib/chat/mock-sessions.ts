@@ -2,7 +2,9 @@
 // becomes ready some seconds after it was added. localStorage keeps the items, so the state
 // survives a reload, like a server session (CHAT_PLAN.md §2.4).
 //
-// An item whose name contains "fail" fails instead.
+// An item whose name contains "fail" fails instead. To test session recovery
+// (CHAT_PLAN.md §2.5), delete the localStorage key: the mock then behaves like a server
+// that restarted and lost all sessions.
 
 import { ApiError } from "$lib/api";
 import type { ItemStatus } from "./types";
@@ -54,9 +56,16 @@ export function addMockItems(
     write({ ...sessions, [sessionId]: session });
 }
 
+/** Throws the 404 that a real server returns for an unknown session. */
+export function requireMockSession(sessionId: string): void {
+    if (!read()[sessionId]) {
+        throw new ApiError("The session does not exist.", 404, "session_not_found");
+    }
+}
+
 export function mockItemStatuses(sessionId: string): ItemStatus[] {
+    requireMockSession(sessionId);
     const session = read()[sessionId];
-    if (!session) throw new ApiError("The session does not exist.", 404);
     const now = Date.now();
     return Object.entries(session).map(([key, item]) => {
         if (now - item.addedAt < item.duration) return { key, status: "processing" };

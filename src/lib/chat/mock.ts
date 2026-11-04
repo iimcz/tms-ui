@@ -5,7 +5,12 @@
 import type { ChatApi } from "./api";
 import { newId } from "./ids";
 import { cancelMockTurn, mockTurnEvents, startMockTurn } from "./mock-turns";
-import { addMockItems, deleteMockSession, mockItemStatuses } from "./mock-sessions";
+import {
+    addMockItems,
+    deleteMockSession,
+    mockItemStatuses,
+    requireMockSession
+} from "./mock-sessions";
 import { resourceKey, type ResourceNode } from "./types";
 
 interface MockVersion {
@@ -244,6 +249,7 @@ export const mockChatApi: ChatApi = {
 
     async addResources(sessionId, resources) {
         await delay(200);
+        requireMockSession(sessionId);
         addMockItems(
             sessionId,
             resources.map((resource) => ({
@@ -264,13 +270,15 @@ export const mockChatApi: ChatApi = {
     async uploadDocument(sessionId, file, name) {
         // The upload itself: about 1 second for each 5 MB.
         await delay(400 + file.size / 5000);
+        requireMockSession(sessionId);
         const documentId = newId();
         addMockItems(sessionId, [{ key: documentId, name, min: 4000, max: 10000 }]);
         return { documentId, status: "processing" as const };
     },
 
-    async startTurn(_sessionId, request) {
+    async startTurn(sessionId, request) {
         await delay(200);
+        requireMockSession(sessionId);
         const turnId = newId();
         startMockTurn(turnId, request);
         return { turnId };

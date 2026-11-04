@@ -5,7 +5,7 @@ import { conversations } from "./conversations.svelte";
 import { newId } from "./ids";
 import { applyEvent, historyForModel, loadMessages } from "./messages";
 import { notifyTurnFinished, scheduleNotificationPermission } from "./notifications";
-import { ensureSession } from "./session";
+import { withSession } from "./session";
 import { blobToDataUrl, getBlob } from "./attachments";
 import type {
     AssistantMessage,
@@ -161,14 +161,21 @@ class TurnService {
         await this.#save(message);
 
         try {
-            const sessionId = await ensureSession(conversationId);
-            const { turnId } = await chatApi.startTurn(sessionId, {
-                autonomyLevel: conversation.autonomyLevel,
-                resources: [...conversation.resources, ...conversation.pinnedResources],
-                documentIds: conversation.pinnedDocuments.flatMap((document) =>
-                    document.documentId ? [document.documentId] : []
-                ),
-                messages: await withImageData(history)
+            // Build the request inside the action: after a session recovery (§2.5) the
+            // documents have new ids.
+            const { turnId } = await withSession(conversationId, async (sessionId) => {
+                const current = conversations.get(conversationId) ?? conversation;
+                const messages = historyForModel(
+                    await loadMessages(conversations.db, conversationId)
+                );
+                return chatApi.startTurn(sessionId, {
+                    autonomyLevel: current.autonomyLevel,
+                    resources: [...current.resources, ...current.pinnedResources],
+                    documentIds: current.pinnedDocuments.flatMap((document) =>
+                        document.documentId ? [document.documentId] : []
+                    ),
+                    messages: await withImageData(messages)
+                });
             });
             message = { ...message, turnId };
             await this.#save(message);

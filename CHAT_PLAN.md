@@ -123,6 +123,19 @@ If a request returns `404` with code `session_not_found`:
 The user sees a short notice ("Preparing resources again"). Per-message resources are
 part of the message history, so step 1 also sends them.
 
+Implementation (`session.ts`):
+
+- `withSession()` wraps each call that needs a session: turn start, document upload, adding
+  resources. On `session_not_found` it recovers and runs the call once more.
+- The status polling (§2.4) also starts a recovery when the session is gone, so a reload
+  recovers before the user sends anything.
+- The server gives the uploaded documents new ids. The client replaces the ids in the
+  stored messages and in the pinned documents.
+- Recovery runs once per conversation, also when more calls fail at the same time.
+- A turn that ran in the lost session cannot continue. It shows as "lost" with Retry (§2.12).
+- The 404 for an unknown turn has the code `turn_not_found`, so the client can tell the two
+  cases apart.
+
 ### 2.6 Context usage indicator
 
 - Source of truth: the last `usage` event. Used = `promptTokens + completionTokens`.

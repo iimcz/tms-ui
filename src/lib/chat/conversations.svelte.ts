@@ -121,6 +121,17 @@ class ConversationStore {
         await this.#put({ ...conversation, sessionId });
     }
 
+    /** Stores a new session after a recovery, with the new ids of the pinned documents (§2.5). */
+    async replaceSession(
+        id: string,
+        sessionId: string,
+        pinnedDocuments: DocumentAttachment[]
+    ): Promise<void> {
+        const conversation = this.get(id);
+        if (!conversation) return;
+        await this.#put({ ...conversation, sessionId, pinnedDocuments });
+    }
+
     /** The level applies from the next turn (CHAT_PLAN.md §2.10). */
     async setAutonomyLevel(id: string, autonomyLevel: AutonomyLevel): Promise<void> {
         const conversation = this.get(id);

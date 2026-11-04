@@ -16,7 +16,7 @@
     import { newId } from "$lib/chat/ids";
     import { chatModel } from "$lib/chat/model.svelte";
     import { processing } from "$lib/chat/processing.svelte";
-    import { ensureSession } from "$lib/chat/session";
+    import { withSession } from "$lib/chat/session";
     import type { SendInput } from "$lib/chat/turns.svelte";
     import { resourceKey, type ResourceRef } from "$lib/chat/types";
     import AttachmentChip from "./AttachmentChip.svelte";
@@ -156,9 +156,11 @@
         };
         update({ state: "uploading", error: undefined });
         try {
-            const session = await ensureSession(forConversation);
             const name = attachments.find((item) => item.id === id)?.name ?? "document";
-            const result = await chatApi.uploadDocument(session, file, name);
+            const { session, result } = await withSession(forConversation, async (session) => ({
+                session,
+                result: await chatApi.uploadDocument(session, file, name)
+            }));
             processing.set(session, [{ key: result.documentId, status: result.status }]);
             processing.watch(session);
             update({ state: "uploaded", documentId: result.documentId });
@@ -180,8 +182,11 @@
         if (added.length === 0) return;
         resources.push(...added.map((ref) => ({ ref, pinned: false })));
         try {
-            const session = await ensureSession(conversationId);
-            const { items } = await chatApi.addResources(session, $state.snapshot(added));
+            const refs = $state.snapshot(added);
+            const { session, items } = await withSession(conversationId, async (session) => ({
+                session,
+                ...(await chatApi.addResources(session, refs))
+            }));
             processing.set(session, items);
             processing.watch(session);
         } catch (e) {

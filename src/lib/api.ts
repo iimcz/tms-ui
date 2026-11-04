@@ -75,7 +75,9 @@ export interface CopyResult {
 export class ApiError extends Error {
     constructor(
         message: string,
-        readonly status: number
+        readonly status: number,
+        /** Machine-readable error code from the body, for example "session_not_found". */
+        readonly code: string | null = null
     ) {
         super(message);
         this.name = "ApiError";
@@ -83,11 +85,13 @@ export class ApiError extends Error {
 
     static async fromResponse(response: Response): Promise<ApiError> {
         let message = response.statusText || `Request failed (${response.status}).`;
+        let code: string | null = null;
         try {
             const body = await response.json();
             if (typeof body?.message === "string" && body.message) {
                 message = body.message;
             }
+            if (typeof body?.code === "string" && body.code) code = body.code;
             // ASP.NET Core ValidationProblemDetails: { errors: { code: [description, ...] } }
             if (body?.errors && typeof body.errors === "object") {
                 const details = Object.values(body.errors)
@@ -98,7 +102,7 @@ export class ApiError extends Error {
         } catch {
             // Not a JSON error body.
         }
-        return new ApiError(message, response.status);
+        return new ApiError(message, response.status, code);
     }
 }
 

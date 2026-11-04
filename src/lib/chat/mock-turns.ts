@@ -103,7 +103,7 @@ export async function* mockTurnEvents(
     signal: AbortSignal
 ): AsyncGenerator<SequencedEvent> {
     let turn = readTurns()[turnId];
-    if (!turn) throw new ApiError("The turn does not exist.", 404);
+    if (!turn) throw new ApiError("The turn does not exist.", 404, "turn_not_found");
     const schedule = buildSchedule(turnId, turn.request);
     const drop = !dropped.has(turnId) && lastPrompt(turn.request).includes("drop");
     let sent = after;
