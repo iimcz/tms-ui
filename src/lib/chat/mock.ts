@@ -95,6 +95,33 @@ const WORKS: MockWork[] = [
     }))
 ];
 
+/** The default list from CHAT_PLAN.md §2.9. The real server sends its own. */
+const MOCK_DOCUMENT_TYPES = [
+    ".pdf",
+    ".docx",
+    ".doc",
+    ".xlsx",
+    ".xls",
+    ".pptx",
+    ".ppt",
+    ".odt",
+    ".ods",
+    ".odp",
+    ".rtf",
+    ".html",
+    ".htm",
+    ".xml",
+    ".epub",
+    ".txt",
+    ".md",
+    ".csv",
+    ".tsv",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".log"
+];
+
 function workNode(work: MockWork): ResourceNode {
     return {
         kind: "work",
@@ -162,6 +189,17 @@ function search(text: string): ResourceNode[] {
 }
 
 export const mockChatApi: ChatApi = {
+    async getModel() {
+        await delay(100);
+        return {
+            model: "mock-llama-8b",
+            contextWindow: 32768,
+            supportsImages: true,
+            acceptedDocumentTypes: MOCK_DOCUMENT_TYPES,
+            maxDocumentBytes: 50 * 1024 * 1024
+        };
+    },
+
     async searchResources(text, signal) {
         await delay(250, signal);
         return search(text);

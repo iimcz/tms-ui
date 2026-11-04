@@ -43,6 +43,16 @@ export function resourceKey(resource: { kind: ResourceKind; id: string }): strin
     return `${resource.kind}:${resource.id}`;
 }
 
+/** The model behind the chat, as `GET /api/chat/model` returns it. */
+export interface ModelInfo {
+    model: string;
+    contextWindow: number;
+    supportsImages: boolean;
+    /** MIME types and file extensions, for the file picker `accept` value. */
+    acceptedDocumentTypes: string[];
+    maxDocumentBytes: number;
+}
+
 export interface Usage {
     promptTokens: number;
     completionTokens: number;

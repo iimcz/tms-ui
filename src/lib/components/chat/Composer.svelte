@@ -5,18 +5,25 @@
     // Phase 6 adds attachments and phase 7 adds resources (CHAT_PLAN.md §3.4).
     let {
         running,
+        blocked = false,
+        draft = $bindable(""),
         onsend,
         onstop
-    }: { running: boolean; onsend: (text: string) => void; onstop: () => void } = $props();
+    }: {
+        running: boolean;
+        /** True when the context is full (CHAT_PLAN.md §2.6). */
+        blocked?: boolean;
+        draft?: string;
+        onsend: (text: string) => void;
+        onstop: () => void;
+    } = $props();
 
-    let text = $state("");
-
-    const canSend = $derived(!running && text.trim().length > 0);
+    const canSend = $derived(!running && !blocked && draft.trim().length > 0);
 
     function send() {
         if (!canSend) return;
-        onsend(text.trim());
-        text = "";
+        onsend(draft.trim());
+        draft = "";
     }
 
     function onkeydown(event: KeyboardEvent) {
@@ -43,7 +50,7 @@
             placeholder="Ask about the selected resources"
             aria-label="Message"
             rows="1"
-            bind:value={text}
+            bind:value={draft}
             {onkeydown}></textarea>
         {#if running}
             <button

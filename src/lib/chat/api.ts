@@ -5,6 +5,7 @@ import { parseSse } from "./sse";
 import type {
     ChatEvent,
     ItemStatus,
+    ModelInfo,
     ResourceKind,
     ResourceNode,
     ResourceRef,
@@ -14,6 +15,7 @@ import type {
 
 /** The `/api/chat` calls the UI makes. CHAT_PLAN.md §4 has the contract. */
 export interface ChatApi {
+    getModel(): Promise<ModelInfo>;
     /** Top-level nodes (Works). With a search text, matches of any kind, with their path. */
     searchResources(search: string, signal?: AbortSignal): Promise<ResourceNode[]>;
     children(kind: ResourceKind, id: string, signal?: AbortSignal): Promise<ResourceNode[]>;
@@ -36,6 +38,9 @@ function sessionPath(sessionId: string): string {
 }
 
 const httpChatApi: ChatApi = {
+    getModel() {
+        return api<ModelInfo>("/api/chat/model");
+    },
     searchResources(search, signal) {
         const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
         return api<ResourceNode[]>(`/api/chat/resources${query}`, { signal });

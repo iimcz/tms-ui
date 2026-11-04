@@ -1,11 +1,17 @@
 <script lang="ts">
+    import { goto } from "$app/navigation";
+    import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { autonomyOption } from "$lib/chat/autonomy";
     import { conversations } from "$lib/chat/conversations.svelte";
     import { loadMessages } from "$lib/chat/messages";
+    import { chatModel } from "$lib/chat/model.svelte";
+    import { ensureSession } from "$lib/chat/session";
+    import { contextLevel, estimateTokens, usedTokens } from "$lib/chat/tokens";
     import { turns } from "$lib/chat/turns.svelte";
     import type { ChatMessage } from "$lib/chat/types";
     import Composer from "$lib/components/chat/Composer.svelte";
+    import ContextMeter from "$lib/components/chat/ContextMeter.svelte";
     import MessageList from "$lib/components/chat/MessageList.svelte";
     import ResourceChips from "$lib/components/chat/ResourceChips.svelte";
 
@@ -51,6 +57,50 @@
 
     const running = $derived(conversationId ? turns.isRunning(conversationId) : false);
 
+    let draft = $state("");
+    /** A draft for the next conversation. Only "New conversation with the same resources" sets it. */
+    let carryDraft: string | null = null;
+
+    // The page component stays when the user opens another conversation; the draft must not.
+    $effect(() => {
+        void conversationId;
+        draft = carryDraft ?? "";
+        carryDraft = null;
+    });
+
+    $effect(() => {
+        chatModel.load();
+    });
+
+    /** Context usage (CHAT_PLAN.md §2.6). The last reported usage wins over the model info. */
+    const context = $derived.by(() => {
+        if (!conversation) return null;
+        const contextWindow =
+            conversation.lastUsage?.contextWindow ?? chatModel.info?.contextWindow ?? null;
+        if (!contextWindow) return null;
+        const used = usedTokens(conversation, messages);
+        const draftTokens = draft.trim() ? estimateTokens(draft) : 0;
+        return {
+            ...used,
+            draft: draftTokens,
+            contextWindow,
+            full: contextLevel(used.tokens + draftTokens, contextWindow) === "full"
+        };
+    });
+
+    /** Starts a new conversation with the same resources and level, for a full context. */
+    async function continueInNewConversation() {
+        if (!conversation) return;
+        const next = await conversations.create({
+            title: `${conversation.title} (continued)`,
+            autonomyLevel: conversation.autonomyLevel,
+            resources: [...conversation.resources, ...conversation.pinnedResources]
+        });
+        ensureSession(next.id).catch((e) => console.warn("Cannot create the chat session.", e));
+        carryDraft = draft;
+        await goto(resolve(`/chat/${next.id}`));
+    }
+
     async function run(action: () => Promise<void>) {
         error = "";
         try {
@@ -72,6 +122,14 @@
                 {conversation?.title ??
                     (conversations.ready ? "Conversation not found" : "Loading…")}
             </h1>
+            {#if context}
+                <ContextMeter
+                    used={context.tokens}
+                    draft={context.draft}
+                    contextWindow={context.contextWindow}
+                    exact={context.exact}
+                />
+            {/if}
             {#if conversation}
                 {@const level = autonomyOption(conversation.autonomyLevel)}
                 <!-- Phase 7 makes the level changeable here (CHAT_PLAN.md §2.10). -->
@@ -113,7 +171,27 @@
         {#if error}
             <p class="px-4 text-sm text-error-500" role="alert">{error}</p>
         {/if}
+        {#if context?.full}
+            <div
+                class="mx-auto mb-1 flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-base border border-error-500 px-3 py-2 text-sm"
+                role="alert"
+            >
+                <span class="flex-1">
+                    {draft.trim()
+                        ? "This message does not fit in the context of the model. Shorten it, or start a new conversation."
+                        : "The context of the model is full. Start a new conversation to continue."}
+                </span>
+                <button
+                    class="btn preset-filled-primary-500 btn-sm"
+                    onclick={() => run(continueInNewConversation)}
+                >
+                    New conversation with the same resources
+                </button>
+            </div>
+        {/if}
         <Composer
+            bind:draft
+            blocked={context?.full ?? false}
             {running}
             onsend={(text) => run(() => turns.send(conversation.id, text))}
             onstop={() => run(() => turns.stop(conversation.id))}
