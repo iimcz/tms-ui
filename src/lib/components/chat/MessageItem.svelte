@@ -3,9 +3,10 @@
     import { autonomyOption } from "$lib/chat/autonomy";
     import { processing } from "$lib/chat/processing.svelte";
     import { copyText } from "$lib/chat/clipboard";
-    import { assistantText, type ChatMessage } from "$lib/chat/types";
+    import { assistantText, resourceKey, type ChatMessage } from "$lib/chat/types";
     import AttachmentChip from "./AttachmentChip.svelte";
     import Markdown from "./Markdown.svelte";
+    import ResourceIcon from "./ResourceIcon.svelte";
     import SourceList from "./SourceList.svelte";
     import StoredImage from "./StoredImage.svelte";
     import ToolStep from "./ToolStep.svelte";
@@ -84,6 +85,19 @@
                         error={status?.error}
                         onopen={() => openBlob(document.blobId, document.name)}
                     />
+                {/each}
+            </div>
+        {/if}
+        {#if message.resources.length > 0}
+            <div class="flex max-w-[85%] flex-wrap justify-end gap-1">
+                {#each message.resources as ref (resourceKey(ref))}
+                    <span
+                        class="badge max-w-56 preset-tonal"
+                        title={[...ref.path, ref.label].join(" › ")}
+                    >
+                        <ResourceIcon kind={ref.kind} class="size-3.5" />
+                        <span class="truncate">{ref.label}</span>
+                    </span>
                 {/each}
             </div>
         {/if}

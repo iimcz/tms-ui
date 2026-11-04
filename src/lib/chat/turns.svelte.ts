@@ -12,8 +12,21 @@ import type {
     ChatMessage,
     DocumentAttachment,
     ImageAttachment,
+    ResourceRef,
     UserMessage
 } from "./types";
+
+/** What the composer sends (CHAT_PLAN.md §2.8). */
+export interface SendInput {
+    text: string;
+    images: ImageAttachment[];
+    /** Message scope: go with this message only. */
+    documents: DocumentAttachment[];
+    resources: ResourceRef[];
+    /** Conversation scope: go with all later turns. */
+    pinnedDocuments: DocumentAttachment[];
+    pinnedResources: ResourceRef[];
+}
 
 /** IndexedDB write interval for a running turn. Each text delta would be too many writes. */
 const PERSIST_INTERVAL_MS = 500;
@@ -87,21 +100,17 @@ class TurnService {
         this.reconnecting.clear();
     }
 
-    async send(
-        conversationId: string,
-        text: string,
-        images: ImageAttachment[] = [],
-        documents: DocumentAttachment[] = []
-    ): Promise<void> {
+    async send(conversationId: string, input: SendInput): Promise<void> {
         if (this.isRunning(conversationId)) return;
+        await conversations.pin(conversationId, input.pinnedResources, input.pinnedDocuments);
         const message: UserMessage = {
             id: newId(),
             conversationId,
             role: "user",
-            text,
-            images,
-            documents,
-            resources: [],
+            text: input.text,
+            images: input.images,
+            documents: input.documents,
+            resources: input.resources,
             createdAt: new Date().toISOString()
         };
         await this.#save(message);

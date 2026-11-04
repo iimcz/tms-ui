@@ -3,6 +3,7 @@
 
     import CheckIcon from "@lucide/svelte/icons/check";
     import FileTextIcon from "@lucide/svelte/icons/file-text";
+    import PinIcon from "@lucide/svelte/icons/pin";
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
     import XIcon from "@lucide/svelte/icons/x";
@@ -14,6 +15,8 @@
         uploading = false,
         status,
         error,
+        pinned = false,
+        onpin,
         onopen,
         onremove
     }: {
@@ -23,6 +26,9 @@
         /** Pre-processing state from the server. Images have none. */
         status?: ItemStatus["status"];
         error?: string;
+        pinned?: boolean;
+        /** Shows a pin toggle (CHAT_PLAN.md §2.8). */
+        onpin?: () => void;
         onopen?: () => void;
         onremove?: () => void;
     } = $props();
@@ -68,6 +74,20 @@
         <TriangleAlertIcon class="size-4 shrink-0 text-error-500" aria-label={label} />
     {:else if status === "ready"}
         <CheckIcon class="size-4 shrink-0 text-success-600-400" aria-label={label} />
+    {/if}
+    {#if onpin}
+        <button
+            type="button"
+            class="btn-icon size-5 shrink-0 btn-icon-sm {pinned
+                ? 'text-primary-500'
+                : 'opacity-50'}"
+            title={pinned ? "Pinned: goes with all later messages" : "Pin to the conversation"}
+            aria-label={pinned ? `Unpin ${name}` : `Pin ${name}`}
+            aria-pressed={pinned}
+            onclick={onpin}
+        >
+            <PinIcon class="size-3.5 {pinned ? 'fill-current' : ''}" />
+        </button>
     {/if}
     {#if onremove}
         <button

@@ -242,6 +242,20 @@ export const mockChatApi: ChatApi = {
         deleteMockSession(sessionId);
     },
 
+    async addResources(sessionId, resources) {
+        await delay(200);
+        addMockItems(
+            sessionId,
+            resources.map((resource) => ({
+                key: resourceKey(resource),
+                name: resource.label,
+                min: 5000,
+                max: 15000
+            }))
+        );
+        return { items: mockItemStatuses(sessionId) };
+    },
+
     async getSession(sessionId) {
         await delay(150);
         return { items: mockItemStatuses(sessionId) };

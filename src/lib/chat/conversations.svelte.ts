@@ -1,7 +1,14 @@
 import { chatApi } from "./api";
 import { deleteConversation, openChatDb, type ChatDb } from "./db";
 import { newId } from "./ids";
-import type { AutonomyLevel, Conversation, ResourceRef, Usage } from "./types";
+import {
+    resourceKey,
+    type AutonomyLevel,
+    type Conversation,
+    type DocumentAttachment,
+    type ResourceRef,
+    type Usage
+} from "./types";
 
 export const TITLE_MAX_LENGTH = 100;
 
@@ -112,6 +119,55 @@ class ConversationStore {
         const conversation = this.get(id);
         if (!conversation || conversation.sessionId === sessionId) return;
         await this.#put({ ...conversation, sessionId });
+    }
+
+    /** The level applies from the next turn (CHAT_PLAN.md §2.10). */
+    async setAutonomyLevel(id: string, autonomyLevel: AutonomyLevel): Promise<void> {
+        const conversation = this.get(id);
+        if (!conversation || conversation.autonomyLevel === autonomyLevel) return;
+        await this.#put({ ...conversation, autonomyLevel });
+    }
+
+    /** Pins resources and documents to the conversation scope (§2.8). Skips duplicates. */
+    async pin(
+        id: string,
+        resources: ResourceRef[],
+        documents: DocumentAttachment[]
+    ): Promise<void> {
+        const conversation = this.get(id);
+        if (!conversation || (resources.length === 0 && documents.length === 0)) return;
+        const known = new Set(
+            [...conversation.resources, ...conversation.pinnedResources].map(resourceKey)
+        );
+        await this.#put({
+            ...conversation,
+            pinnedResources: [
+                ...conversation.pinnedResources,
+                ...$state.snapshot(resources).filter((ref) => !known.has(resourceKey(ref)))
+            ],
+            pinnedDocuments: [...conversation.pinnedDocuments, ...$state.snapshot(documents)]
+        });
+    }
+
+    async unpinResource(id: string, key: string): Promise<void> {
+        const conversation = this.get(id);
+        if (!conversation) return;
+        await this.#put({
+            ...conversation,
+            pinnedResources: conversation.pinnedResources.filter((ref) => resourceKey(ref) !== key)
+        });
+    }
+
+    /** Removes a pinned document. Its file goes too: no message refers to it (§2.8). */
+    async unpinDocument(id: string, attachmentId: string): Promise<void> {
+        const conversation = this.get(id);
+        const document = conversation?.pinnedDocuments.find((item) => item.id === attachmentId);
+        if (!conversation || !document) return;
+        await this.#put({
+            ...conversation,
+            pinnedDocuments: conversation.pinnedDocuments.filter((item) => item.id !== attachmentId)
+        });
+        await this.#requireDb().delete("blobs", document.blobId);
     }
 
     /** Records activity: a new message, or new token usage. */

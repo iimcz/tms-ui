@@ -21,6 +21,8 @@ export interface ChatApi {
     children(kind: ResourceKind, id: string, signal?: AbortSignal): Promise<ResourceNode[]>;
     createSession(resources: ResourceRef[]): Promise<{ sessionId: string; items: ItemStatus[] }>;
     deleteSession(sessionId: string): Promise<void>;
+    /** Adds resources to a session after creation (§2.8). Pre-processing starts at once. */
+    addResources(sessionId: string, resources: ResourceRef[]): Promise<{ items: ItemStatus[] }>;
     /** Pre-processing state of the resources and documents of a session (§2.4). */
     getSession(sessionId: string): Promise<{ items: ItemStatus[] }>;
     /** Uploads one document. Pre-processing starts on the server and continues after the reply. */
@@ -65,6 +67,12 @@ const httpChatApi: ChatApi = {
     },
     deleteSession(sessionId) {
         return api(sessionPath(sessionId), { method: "DELETE" });
+    },
+    addResources(sessionId, resources) {
+        return api(`${sessionPath(sessionId)}/resources`, {
+            method: "POST",
+            body: JSON.stringify({ resources })
+        });
     },
     getSession(sessionId) {
         return api(sessionPath(sessionId));

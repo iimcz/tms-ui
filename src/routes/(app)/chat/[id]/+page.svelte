@@ -2,7 +2,7 @@
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
-    import { autonomyOption } from "$lib/chat/autonomy";
+    import AutonomyMenu from "$lib/components/chat/AutonomyMenu.svelte";
     import { conversations } from "$lib/chat/conversations.svelte";
     import { loadMessages } from "$lib/chat/messages";
     import { chatModel } from "$lib/chat/model.svelte";
@@ -175,18 +175,23 @@
                 />
             {/if}
             {#if conversation}
-                {@const level = autonomyOption(conversation.autonomyLevel)}
-                <!-- Phase 7 makes the level changeable here (CHAT_PLAN.md §2.10). -->
-                <span class="badge preset-tonal-primary" title={level.description}>
-                    {level.name}
-                </span>
+                <AutonomyMenu
+                    level={conversation.autonomyLevel}
+                    onchange={(level) =>
+                        run(() => conversations.setAutonomyLevel(conversation.id, level))}
+                />
             {/if}
         </div>
         {#if conversation}
             <ResourceChips
                 resources={conversation.resources}
                 pinned={conversation.pinnedResources}
+                pinnedDocuments={conversation.pinnedDocuments}
                 sessionId={conversation.sessionId}
+                onunpinresource={(key) =>
+                    run(() => conversations.unpinResource(conversation.id, key))}
+                onunpindocument={(attachmentId) =>
+                    run(() => conversations.unpinDocument(conversation.id, attachmentId))}
             />
         {/if}
     </header>
@@ -243,8 +248,7 @@
             sessionId={conversation.sessionId}
             blocked={context?.full ?? false}
             {running}
-            onsend={(text, images, documents) =>
-                run(() => turns.send(conversation.id, text, images, documents))}
+            onsend={(input) => run(() => turns.send(conversation.id, input))}
             onstop={() => run(() => turns.stop(conversation.id))}
         />
     {/if}

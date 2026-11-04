@@ -26,6 +26,8 @@ export interface PendingAttachment {
     documentId: string | null;
     state: "uploading" | "uploaded" | "failed";
     error?: string;
+    /** Documents only: true sends it with all later turns (CHAT_PLAN.md §2.8). */
+    pinned: boolean;
 }
 
 export function isImage(file: File): boolean {
