@@ -1,7 +1,16 @@
-import { api } from "$lib/api";
+import { api, apiStream } from "$lib/api";
 import { CHAT_MOCK } from "$lib/config";
 import { mockChatApi } from "./mock";
-import type { ItemStatus, ResourceKind, ResourceNode, ResourceRef } from "./types";
+import { parseSse } from "./sse";
+import type {
+    ChatEvent,
+    ItemStatus,
+    ResourceKind,
+    ResourceNode,
+    ResourceRef,
+    SequencedEvent,
+    TurnRequest
+} from "./types";
 
 /** The `/api/chat` calls the UI makes. CHAT_PLAN.md §4 has the contract. */
 export interface ChatApi {
@@ -10,6 +19,20 @@ export interface ChatApi {
     children(kind: ResourceKind, id: string, signal?: AbortSignal): Promise<ResourceNode[]>;
     createSession(resources: ResourceRef[]): Promise<{ sessionId: string; items: ItemStatus[] }>;
     deleteSession(sessionId: string): Promise<void>;
+    /** Starts a turn as a server job (§2.12). The events come from `turnEvents`. */
+    startTurn(sessionId: string, request: TurnRequest): Promise<{ turnId: string }>;
+    /** Replays the events after `after`, then streams live events until the turn ends. */
+    turnEvents(
+        sessionId: string,
+        turnId: string,
+        after: number,
+        signal: AbortSignal
+    ): AsyncIterable<SequencedEvent>;
+    cancelTurn(sessionId: string, turnId: string): Promise<void>;
+}
+
+function sessionPath(sessionId: string): string {
+    return `/api/chat/sessions/${encodeURIComponent(sessionId)}`;
 }
 
 const httpChatApi: ChatApi = {
@@ -28,7 +51,35 @@ const httpChatApi: ChatApi = {
         });
     },
     deleteSession(sessionId) {
-        return api(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+        return api(sessionPath(sessionId), { method: "DELETE" });
+    },
+    startTurn(sessionId, request) {
+        return api(`${sessionPath(sessionId)}/turns`, {
+            method: "POST",
+            body: JSON.stringify(request)
+        });
+    },
+    async *turnEvents(sessionId, turnId, after, signal) {
+        const stream = await apiStream(
+            `${sessionPath(sessionId)}/turns/${encodeURIComponent(turnId)}/events?after=${after}`,
+            { headers: { Accept: "text/event-stream" }, signal }
+        );
+        for await (const message of parseSse(stream)) {
+            const seq = Number(message.id);
+            if (!Number.isFinite(seq)) continue;
+            const data: unknown = JSON.parse(message.data);
+            // The `source` data is a Source, which has its own `type` field.
+            const event =
+                message.event === "source"
+                    ? { type: "source", source: data }
+                    : { ...(data as object), type: message.event };
+            yield { ...(event as ChatEvent), seq };
+        }
+    },
+    cancelTurn(sessionId, turnId) {
+        return api(`${sessionPath(sessionId)}/turns/${encodeURIComponent(turnId)}/cancel`, {
+            method: "POST"
+        });
     }
 };
 

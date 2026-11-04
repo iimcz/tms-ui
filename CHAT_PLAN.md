@@ -539,7 +539,12 @@ POST   /api/chat/sessions/{sessionId}/turns/{turnId}/cancel   → 202
 ```
 
 Each message in `messages` carries its own `resources` and `documentIds`. The top-level
-lists are the conversation scope (base and pinned).
+lists are the conversation scope (base and pinned). `messages` contains user messages and
+completed or stopped assistant messages (§5 data model). Failed turns are not sent.
+
+SSE format of the events stream: `event:` is the event type, `id:` is the sequence number,
+`data:` is the JSON payload without the `type` field. For a `source` event the payload is
+the `Source` object.
 
 Every `/sessions/{sessionId}` endpoint returns `404` with code `session_not_found` when the
 session does not exist. The client then follows §2.5.
@@ -565,7 +570,12 @@ src/lib/chat/
     conversations.svelte.ts   Reactive store: list, create, rename, delete, append
     api.ts                    ChatApi interface (§4) + HTTP implementation; PUBLIC_CHAT_MOCK
                               selects the mock
-    client.ts                 Turn client: fetch + SSE parser, reconnect
+    sse.ts                    SSE parser for the turn events
+    turns.svelte.ts           Turn service: send, regenerate, stop; live message; reconnect
+    messages.ts               Message loading, event application, history for the model
+    markdown.ts               marked + DOMPurify rendering, citations, safe links
+    mock-turns.ts             Mock turn runner (scripts selected by words in the prompt)
+    clipboard.ts              Copy with a fallback outside secure contexts
     session.ts                Chat session create, status polling, recovery (§2.5)
     selection.svelte.ts       Cascading selection model of the resource tree (§2.7)
     autonomy.ts               Autonomy level names, descriptions, confidence badges
@@ -580,6 +590,7 @@ src/lib/components/chat/
     MessageList.svelte
     MessageItem.svelte
     ToolStep.svelte
+    SourceList.svelte
     Markdown.svelte
     Composer.svelte
     AttachmentChip.svelte
@@ -645,8 +656,7 @@ type ChatMessage =
     | {
           id: string;
           role: "assistant";
-          text: string;
-          toolCalls: ToolCall[];
+          steps: (TextStep | ToolStep)[]; // text and tool calls, in order
           sources: Source[];
           turnId: string | null;
           lastEventSeq: number;
@@ -654,16 +664,26 @@ type ChatMessage =
           status: "queued" | "running" | "done" | "stopped" | "lost" | "error";
           error?: string;
           createdAt: string;
-      }
-    | {
-          id: string;
-          role: "tool";
-          toolCallId: string;
-          name: string;
-          content: string;
-          isError: boolean;
       };
+
+type TextStep = { type: "text"; text: string };
+type ToolStep = {
+    type: "tool";
+    id: string;
+    name: string;
+    arguments: string;
+    result?: string;
+    isError?: boolean;
+    progress?: { message: string; percent?: number };
+    startedAt: string;
+    endedAt?: string;
+};
 ```
+
+One assistant message holds the full turn. The steps keep the order of text and tool calls,
+so the UI shows them as they happened. There is no separate tool message. The server
+converts the steps to OpenAI messages (assistant with `tool_calls`, `tool`, assistant) when
+it sends the history to the model.
 
 Processing status is not stored. It comes from the chat session (§2.4) and lives in memory.
 

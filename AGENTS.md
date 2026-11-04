@@ -38,7 +38,13 @@ fix everything they report.** A commit must not be created while any of the thre
 - `src/lib/config.ts` — `API_BASE` from `PUBLIC_API_URL`
 - `src/lib/chat` — Assistant data layer: types, IndexedDB (`idb`), conversation store with
   tab sync, `/api/chat` client (`api.ts`), resource selection model. Design and phases:
-  `CHAT_PLAN.md`. `PUBLIC_CHAT_MOCK=true` swaps the API for an in-browser mock (`mock.ts`)
+  `CHAT_PLAN.md`. `PUBLIC_CHAT_MOCK=true` swaps the API for an in-browser mock (`mock.ts`).
+  Mock prompts with "slow", "queue", "error" or "not ready" play those scripts
+  (`mock-turns.ts`)
+- `src/lib/chat/turns.svelte.ts` — runs assistant turns. It owns the live message, so a
+  turn continues when the user opens another conversation
+- `src/lib/chat/markdown.ts` — the only place that turns model output into HTML; always
+  sanitize with DOMPurify
 - `src/routes/(auth)/login` — the only unauthenticated page
 - `src/routes/(app)` — dashboard shell (sidebar nav filtered by role); `/` redirects by role
 - `src/routes/(app)/(admin)` — Administrator-only pages (users, pcs); its layout redirects

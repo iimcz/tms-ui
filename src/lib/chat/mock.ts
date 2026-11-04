@@ -4,6 +4,7 @@
 
 import type { ChatApi } from "./api";
 import { newId } from "./ids";
+import { cancelMockTurn, mockTurnEvents, startMockTurn } from "./mock-turns";
 import { resourceKey, type ResourceNode } from "./types";
 
 interface MockVersion {
@@ -194,5 +195,18 @@ export const mockChatApi: ChatApi = {
 
     async deleteSession() {
         await delay(100);
+    },
+
+    async startTurn(_sessionId, request) {
+        await delay(200);
+        return { turnId: startMockTurn(request) };
+    },
+
+    turnEvents(_sessionId, turnId, after, signal) {
+        return mockTurnEvents(turnId, after, signal);
+    },
+
+    async cancelTurn(_sessionId, turnId) {
+        cancelMockTurn(turnId);
     }
 };

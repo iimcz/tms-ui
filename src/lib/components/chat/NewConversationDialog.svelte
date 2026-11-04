@@ -83,7 +83,10 @@
             });
             onclose();
             // Pre-processing runs in the background; the chat does not wait for it (§2.4).
-            ensureSession(conversation);
+            // On a failure, the first turn tries again.
+            ensureSession(conversation.id).catch((e) =>
+                console.warn("Cannot create the chat session.", e)
+            );
             await goto(resolve(`/chat/${conversation.id}`));
         } catch (e) {
             error = e instanceof Error ? e.message : String(e);

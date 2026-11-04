@@ -84,12 +84,6 @@ export interface Conversation {
     lastUsage: Usage | null;
 }
 
-export interface ToolCall {
-    id: string;
-    name: string;
-    arguments: string;
-}
-
 export interface Source {
     /** Unique in the turn, for example "1". The answer text cites it as `[1]`. */
     id: string;
@@ -116,14 +110,38 @@ export interface UserMessage {
 
 export type AssistantStatus = "queued" | "running" | "done" | "stopped" | "lost" | "error";
 
+export interface TextStep {
+    type: "text";
+    text: string;
+}
+
+/** A tool call that the server ran during the turn, with its result. */
+export interface ToolStep {
+    type: "tool";
+    id: string;
+    name: string;
+    /** JSON text, as the model wrote it. */
+    arguments: string;
+    result?: string;
+    isError?: boolean;
+    /** The last `tool_progress` report while the tool runs. */
+    progress?: { message: string; percent?: number };
+    startedAt: string;
+    endedAt?: string;
+}
+
+/**
+ * One turn of the assistant. The steps keep the order of text and tool calls. The server
+ * converts them to OpenAI messages (assistant with tool_calls, tool, assistant).
+ */
 export interface AssistantMessage {
     id: string;
     conversationId: string;
     role: "assistant";
-    text: string;
-    toolCalls: ToolCall[];
+    steps: (TextStep | ToolStep)[];
     sources: Source[];
     turnId: string | null;
+    /** The last applied event. A reconnect asks for the events after it (§2.12). */
     lastEventSeq: number;
     autonomyLevel: AutonomyLevel;
     status: AssistantStatus;
@@ -131,15 +149,34 @@ export interface AssistantMessage {
     createdAt: string;
 }
 
-export interface ToolMessage {
-    id: string;
-    conversationId: string;
-    role: "tool";
-    toolCallId: string;
-    name: string;
-    content: string;
-    isError: boolean;
-    createdAt: string;
+export type ChatMessage = UserMessage | AssistantMessage;
+
+/** The text of an assistant message, without the tool calls. */
+export function assistantText(message: AssistantMessage): string {
+    return message.steps
+        .filter((step): step is TextStep => step.type === "text")
+        .map((step) => step.text)
+        .join("\n\n");
 }
 
-export type ChatMessage = UserMessage | AssistantMessage | ToolMessage;
+/** Events of a turn (CHAT_PLAN.md §2.2). `seq` comes from the SSE `id:` field. */
+export type ChatEvent =
+    | { type: "turn"; turnId: string; state: "queued" | "running" }
+    | { type: "text"; delta: string }
+    | { type: "source"; source: Source }
+    | { type: "tool_call"; id: string; name: string; arguments: string }
+    | { type: "tool_progress"; id: string; message: string; percent?: number }
+    | { type: "tool_result"; id: string; content: string; isError: boolean }
+    | ({ type: "usage" } & Usage)
+    | { type: "error"; message: string; code?: string }
+    | { type: "done" };
+
+export type SequencedEvent = ChatEvent & { seq: number };
+
+export interface TurnRequest {
+    autonomyLevel: AutonomyLevel;
+    /** Conversation scope: base and pinned resources. */
+    resources: ResourceRef[];
+    documentIds: string[];
+    messages: ChatMessage[];
+}

@@ -1,12 +1,15 @@
 import { chatApi } from "./api";
 import { deleteConversation, openChatDb, type ChatDb } from "./db";
 import { newId } from "./ids";
-import type { AutonomyLevel, Conversation, ResourceRef } from "./types";
+import type { AutonomyLevel, Conversation, ResourceRef, Usage } from "./types";
 
 export const TITLE_MAX_LENGTH = 100;
 
 /** Posted on the BroadcastChannel after each write, so other tabs read the change. */
-type SyncEvent = { type: "conversation"; id: string };
+type SyncEvent =
+    { type: "conversation"; id: string } | { type: "messages"; conversationId: string };
+
+type MessagesListener = (conversationId: string) => void;
 
 export interface NewConversation {
     title: string;
@@ -33,6 +36,12 @@ class ConversationStore {
     #userId: string | null = null;
     #db: ChatDb | null = null;
     #channel: BroadcastChannel | null = null;
+    #messagesListeners: MessagesListener[] = [];
+
+    /** The open database. Throws when no user is signed in. */
+    get db(): ChatDb {
+        return this.#requireDb();
+    }
 
     /** Opens the database of the user. Call it again after a user change. */
     async open(userId: string): Promise<void> {
@@ -105,6 +114,30 @@ class ConversationStore {
         await this.#put({ ...conversation, sessionId });
     }
 
+    /** Records activity: a new message, or new token usage. */
+    async touch(id: string, patch: { lastUsage?: Usage }): Promise<void> {
+        const conversation = this.get(id);
+        if (!conversation) return;
+        await this.#put({ ...conversation, ...patch, updatedAt: new Date().toISOString() });
+    }
+
+    /**
+     * Calls `listener` when the messages of a conversation change, in this tab or in another
+     * tab. Returns a function that removes the listener.
+     */
+    onMessagesChanged(listener: MessagesListener): () => void {
+        this.#messagesListeners.push(listener);
+        return () => {
+            this.#messagesListeners = this.#messagesListeners.filter((item) => item !== listener);
+        };
+    }
+
+    /** Call after each message write. */
+    notifyMessagesChanged(conversationId: string): void {
+        this.#post({ type: "messages", conversationId });
+        this.#messagesListeners.forEach((listener) => listener(conversationId));
+    }
+
     async remove(id: string): Promise<void> {
         const sessionId = this.get(id)?.sessionId;
         await deleteConversation(this.#requireDb(), id);
@@ -128,7 +161,11 @@ class ConversationStore {
     }
 
     async #onSync(event: SyncEvent): Promise<void> {
-        if (event.type !== "conversation" || !this.#db) return;
+        if (event.type === "messages") {
+            this.#messagesListeners.forEach((listener) => listener(event.conversationId));
+            return;
+        }
+        if (!this.#db) return;
         const conversation = await this.#db.get("conversations", event.id);
         if (conversation) {
             this.#upsert(conversation);

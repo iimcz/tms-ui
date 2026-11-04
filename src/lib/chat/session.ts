@@ -1,23 +1,29 @@
 import { chatApi } from "./api";
 import { conversations } from "./conversations.svelte";
-import type { Conversation } from "./types";
+
+/** Creations in progress, by conversation id, so two callers do not create two sessions. */
+const pending = new Map<string, Promise<string>>();
 
 /**
- * Creates the server chat session of a conversation, if it has none. Pre-processing of the
- * resources starts on the server at this point (CHAT_PLAN.md §2.4).
- *
- * A failure leaves `sessionId` null. The first turn tries again (§2.5), so the caller does
- * not need to show the error.
+ * Returns the server chat session of a conversation, and creates it if it has none.
+ * Pre-processing of the resources starts on the server at this point (CHAT_PLAN.md §2.4).
+ * Throws when the server cannot create the session.
  */
-export async function ensureSession(conversation: Conversation): Promise<void> {
-    if (conversation.sessionId) return;
-    try {
-        const { sessionId } = await chatApi.createSession([
-            ...conversation.resources,
-            ...conversation.pinnedResources
-        ]);
-        await conversations.setSessionId(conversation.id, sessionId);
-    } catch (e) {
-        console.warn("Cannot create the chat session.", e);
+export function ensureSession(conversationId: string): Promise<string> {
+    const conversation = conversations.get(conversationId);
+    if (!conversation) return Promise.reject(new Error("The conversation does not exist."));
+    if (conversation.sessionId) return Promise.resolve(conversation.sessionId);
+
+    let creation = pending.get(conversationId);
+    if (!creation) {
+        creation = chatApi
+            .createSession([...conversation.resources, ...conversation.pinnedResources])
+            .then(async ({ sessionId }) => {
+                await conversations.setSessionId(conversationId, sessionId);
+                return sessionId;
+            })
+            .finally(() => pending.delete(conversationId));
+        pending.set(conversationId, creation);
     }
+    return creation;
 }

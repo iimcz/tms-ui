@@ -107,22 +107,43 @@ export class ApiError extends Error {
  * once and retries; if that fails, signs out and redirects to the login page.
  */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+    return consume<T>(await fetchWithRefresh(path, init));
+}
+
+/**
+ * Like `api()`, but returns the response body as a stream, for Server-Sent Events. Do not
+ * use `EventSource`: it cannot send the `Authorization` header.
+ */
+export async function apiStream(
+    path: string,
+    init: RequestInit = {}
+): Promise<ReadableStream<Uint8Array>> {
+    const response = await fetchWithRefresh(path, init);
+    if (!response.ok) throw await ApiError.fromResponse(response);
+    if (!response.body) throw new ApiError("The response has no body.", response.status);
+    return response.body;
+}
+
+async function fetchWithRefresh(path: string, init: RequestInit): Promise<Response> {
     const response = await doFetch(path, init);
 
     if (response.status === 401 && !path.startsWith("/api/auth/")) {
         if (await auth.refresh()) {
-            return consume<T>(await doFetch(path, init));
+            return doFetch(path, init);
         }
         await goto(resolve("/login"));
         throw new ApiError("Your session has expired.", 401);
     }
 
-    return consume<T>(response);
+    return response;
 }
 
 async function doFetch(path: string, init: RequestInit): Promise<Response> {
     const headers = new Headers(init.headers);
-    if (init.body) headers.set("Content-Type", "application/json");
+    // The browser sets the multipart boundary for FormData itself.
+    if (init.body && !(init.body instanceof FormData)) {
+        headers.set("Content-Type", "application/json");
+    }
     const token = auth.tokens?.accessToken;
     if (token) headers.set("Authorization", `Bearer ${token}`);
     return fetch(`${API_BASE}${path}`, { ...init, headers });

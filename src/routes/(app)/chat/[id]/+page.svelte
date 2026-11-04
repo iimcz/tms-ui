@@ -3,11 +3,65 @@
     import { page } from "$app/state";
     import { autonomyOption } from "$lib/chat/autonomy";
     import { conversations } from "$lib/chat/conversations.svelte";
+    import { loadMessages } from "$lib/chat/messages";
+    import { turns } from "$lib/chat/turns.svelte";
+    import type { ChatMessage } from "$lib/chat/types";
+    import Composer from "$lib/components/chat/Composer.svelte";
+    import MessageList from "$lib/components/chat/MessageList.svelte";
     import ResourceChips from "$lib/components/chat/ResourceChips.svelte";
 
     import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
 
     const conversation = $derived(page.params.id ? conversations.get(page.params.id) : undefined);
+    const conversationId = $derived(conversation?.id ?? null);
+
+    let stored = $state.raw<ChatMessage[]>([]);
+    let loaded = $state(false);
+    let error = $state("");
+
+    // Loads the messages, and loads them again after each change in this tab or another tab.
+    $effect(() => {
+        const id = conversationId;
+        if (!id) return;
+        let current = true;
+        loaded = false;
+        stored = [];
+        const load = async () => {
+            const messages = await loadMessages(conversations.db, id);
+            if (current) {
+                stored = messages;
+                loaded = true;
+            }
+        };
+        load();
+        const unsubscribe = conversations.onMessagesChanged((changed) => {
+            if (changed === id) load();
+        });
+        return () => {
+            current = false;
+            unsubscribe();
+        };
+    });
+
+    /** The stored messages, with the live copy of a running turn in place of its stored copy. */
+    const messages = $derived.by(() => {
+        const live = conversationId ? turns.live.get(conversationId) : undefined;
+        if (!live) return stored;
+        return stored.some((message) => message.id === live.id)
+            ? stored.map((message) => (message.id === live.id ? live : message))
+            : [...stored, live];
+    });
+
+    const running = $derived(conversationId ? turns.isRunning(conversationId) : false);
+
+    async function run(action: () => Promise<void>) {
+        error = "";
+        try {
+            await action();
+        } catch (e) {
+            error = e instanceof Error ? e.message : String(e);
+        }
+    }
 </script>
 
 <svelte:head>
@@ -44,15 +98,35 @@
         {/if}
     </header>
 
-    <div class="flex flex-1 items-center justify-center p-8 text-center opacity-60">
-        {#if !conversations.ready}
-            Loading…
-        {:else if !conversation}
-            This conversation does not exist in this browser. It was deleted, or it was created in a
-            different browser.
+    {#if !conversation || !loaded}
+        <div class="flex flex-1 items-center justify-center p-8 text-center opacity-60">
+            {#if conversations.ready && !conversation}
+                This conversation does not exist in this browser. It was deleted, or it was created
+                in a different browser.
+            {:else}
+                Loading…
+            {/if}
+        </div>
+    {:else}
+        {#if messages.length === 0}
+            <div class="flex flex-1 items-center justify-center p-8 text-center opacity-60">
+                Ask a question about the selected resources.
+            </div>
         {:else}
-            <!-- Phase 3 adds the message list and the composer (CHAT_PLAN.md §3.4). -->
-            No messages yet.
+            <MessageList
+                {messages}
+                {running}
+                onregenerate={(message) =>
+                    message.role === "assistant" && run(() => turns.regenerate(message))}
+            />
         {/if}
-    </div>
+        {#if error}
+            <p class="px-4 text-sm text-error-500" role="alert">{error}</p>
+        {/if}
+        <Composer
+            {running}
+            onsend={(text) => run(() => turns.send(conversation.id, text))}
+            onstop={() => run(() => turns.stop(conversation.id))}
+        />
+    {/if}
 </div>
