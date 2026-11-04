@@ -24,6 +24,8 @@ npm run build
 npm run lint      # eslint .
 npm run format    # prettier --write .
 npm run check     # svelte-check (type check)
+npm run chat-stub # /api/chat stub server on :5240 (no backend needed); run the UI against it:
+                  # PUBLIC_CHAT_MOCK=false API_URL=http://localhost:5240 npm run dev
 ```
 
 **Before any git commit: run `npm run format`, `npm run lint` and `npm run check`, and

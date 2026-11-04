@@ -575,6 +575,13 @@ session does not exist. The client then follows §2.5.
 
 Notes for the backend:
 
+- `scripts/chat-stub-server.mjs` implements this contract in about 350 lines of Node, with
+  no dependencies. Use it as the reference for the wire format: paths, status codes,
+  error bodies (`{ code, message }`) and the SSE format.
+- Behind nginx, the events endpoint needs `proxy_buffering off` (or the response header
+  `X-Accel-Buffering: no`, which the stub sends). Otherwise nginx holds the events back.
+  Also set `proxy_read_timeout` above the keep-alive interval: the stub sends a `:` comment
+  line every 15 s.
 - Turns need temporary server state: a job runner and an event buffer for each turn
   (§2.12). An in-memory store is enough at first. A restart then loses running turns, and
   the client shows them as "lost".
@@ -725,6 +732,10 @@ Other changes:
 
 ## 6. Implementation phases
 
+Status (2026-11-04): all nine phases are implemented in tms-ui. tms-backend does not have
+the `/api/chat` endpoints yet. Until then, use the in-browser mock (`PUBLIC_CHAT_MOCK=true`)
+or the stub server (phase 9).
+
 1. **Base**: Researcher access (§2.14), types, IndexedDB, conversation store, tab sync
    (§2.15), routes, sidebar item, conversation list with rename and delete.
 2. **New conversation**: dialog, resource tree with lazy loading, cascade and duplicate
@@ -741,7 +752,9 @@ Other changes:
 7. **Resources after creation**: "Add resource" in the composer, pin toggle, pinned group in
    the header. Autonomy level change in the header.
 8. **Session recovery** (§2.5) with a mock that "loses" sessions and turns.
-9. **Real client**: HTTP implementation against §4, when the backend is available.
+9. **Real client**: HTTP implementation against §4, tested end to end with
+   `scripts/chat-stub-server.mjs` (SSE through the Vite proxy, multipart upload, reconnect,
+   cancel, session recovery). Test it again against tms-backend when the endpoints exist.
 
 The mock turn runner runs in the browser with timers. It must support reconnect, so a
 reload during a mock turn is a real test of phase 4.
