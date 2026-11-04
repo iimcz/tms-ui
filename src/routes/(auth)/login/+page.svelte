@@ -11,7 +11,7 @@
     let busy = $state(false);
 
     $effect(() => {
-        if (auth.isLoggedIn) goto(resolve("/users"), { replaceState: true });
+        if (auth.isLoggedIn) goto(resolve("/"), { replaceState: true });
     });
 
     async function submit(event: SubmitEvent) {
@@ -20,7 +20,7 @@
         error = "";
         try {
             await auth.login(userName, password);
-            goto(resolve("/users"), { replaceState: true });
+            goto(resolve("/"), { replaceState: true });
         } catch (e) {
             error = e instanceof Error ? e.message : String(e);
         } finally {
@@ -30,7 +30,7 @@
 </script>
 
 <svelte:head>
-    <title>Login — TMS Admin</title>
+    <title>Login — TMS</title>
 </svelte:head>
 
 <div class="flex min-h-[70vh] items-center justify-center px-4">
@@ -39,7 +39,7 @@
     >
         <h1 class="mb-6 flex items-center justify-center gap-2 text-center text-2xl font-bold">
             <Gamepad2Icon class="size-6" />
-            TMS Admin
+            TMS
         </h1>
 
         <form onsubmit={submit}>

@@ -1,7 +1,13 @@
 # AGENTS.md
 
-Admin UI for TMS (internal management system). A SPA that talks to the `tms-backend` API;
+UI for TMS (internal management system). A SPA that talks to the `tms-backend` API;
 all pages except the login page require authentication.
+
+Access by role:
+
+- Administrator: all pages.
+- Researcher: the Assistant (`/chat`) only.
+- Other roles cannot sign in.
 
 ## Stack
 
@@ -27,16 +33,29 @@ fix everything they report.** A commit must not be created while any of the thre
 
 - `src/lib/api.ts` — typed API client; attaches the bearer token, on a 401 refreshes once
   and retries, then redirects to /login
-- `src/lib/auth.svelte.ts` — token state persisted to localStorage; login/refresh/logout
+- `src/lib/auth.svelte.ts` — token state persisted to localStorage; login/refresh/logout;
+  `roles`, `hasRole()` and `userId` from the access token
 - `src/lib/config.ts` — `API_BASE` from `PUBLIC_API_URL`
+- `src/lib/chat` — Assistant data layer: types, IndexedDB (`idb`), conversation store with
+  tab sync. Design and phases: `CHAT_PLAN.md`
 - `src/routes/(auth)/login` — the only unauthenticated page
-- `src/routes/(app)` — dashboard shell (sidebar nav) plus subpages: users, pcs
+- `src/routes/(app)` — dashboard shell (sidebar nav filtered by role); `/` redirects by role
+- `src/routes/(app)/(admin)` — Administrator-only pages (users, pcs); its layout redirects
+  other roles to `/chat`
+- `src/routes/(app)/chat` — the Assistant: conversation list and conversation pages
 - `src/lib/components` — shared components; the PCs page wizards (import game/kiosk, copy
   from PC) and the fan-out results table
+- `src/lib/components/chat` — Assistant components
 
 ## Conventions
 
-- SPA mode (`ssr = false`); the auth guard lives in `src/routes/(app)/+layout.svelte`
+- SPA mode (`ssr = false`); the auth guard lives in `src/routes/(app)/+layout.svelte`, the
+  role guard for admin pages in `src/routes/(app)/(admin)/+layout.svelte`. Both are for
+  navigation only; the backend enforces access
+- Chat records go to IndexedDB, which cannot clone Svelte proxies. Keep them in
+  `$state.raw` or pass `$state.snapshot()` values
+- Do not use `crypto.randomUUID()` or other secure-context-only APIs without a fallback: the
+  UI can be served over plain HTTP. Use `newId()` from `src/lib/chat/ids.ts`
 - The API client mirrors the backend's minimal APIs (camelCase JSON)
 - Navigation uses `resolve()` from `$app/paths` for `goto()` and `href` (enforced by lint)
 - Backend endpoint comes from `.env`: `API_URL` is the dev-proxy target, `PUBLIC_API_URL`

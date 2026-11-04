@@ -2,26 +2,44 @@
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
-    import { auth } from "$lib/auth.svelte";
+    import { auth, Roles } from "$lib/auth.svelte";
+    import { conversations } from "$lib/chat/conversations.svelte";
     import ThemeSwitcher from "$lib/components/ThemeSwitcher.svelte";
 
     import Gamepad2Icon from "@lucide/svelte/icons/gamepad-2";
+    import BotIcon from "@lucide/svelte/icons/bot";
     import UsersIcon from "@lucide/svelte/icons/users";
     import MonitorIcon from "@lucide/svelte/icons/monitor";
     import LogOutIcon from "@lucide/svelte/icons/log-out";
 
     let { children } = $props();
 
-    const navItems = [
-        { href: "/users", label: "Users", icon: UsersIcon },
-        { href: "/pcs", label: "Remote PCs", icon: MonitorIcon }
+    const allNavItems = [
+        {
+            href: "/chat",
+            label: "Assistant",
+            icon: BotIcon,
+            roles: [Roles.Administrator, Roles.Researcher]
+        },
+        { href: "/users", label: "Users", icon: UsersIcon, roles: [Roles.Administrator] },
+        { href: "/pcs", label: "Remote PCs", icon: MonitorIcon, roles: [Roles.Administrator] }
     ] as const;
+
+    const navItems = $derived(
+        allNavItems.filter((item) => item.roles.some((role) => auth.hasRole(role)))
+    );
+
+    function isActive(href: string): boolean {
+        return page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
+    }
 
     $effect(() => {
         if (!auth.isLoggedIn) goto(resolve("/login"), { replaceState: true });
     });
 
     function logout() {
+        // Closes the database only. The history stays for the next sign-in (CHAT_PLAN.md §2.3).
+        conversations.close();
         auth.logout();
         goto(resolve("/login"), { replaceState: true });
     }
@@ -35,7 +53,7 @@
             <div class="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
                 <span class="flex items-center gap-2 text-lg font-bold">
                     <Gamepad2Icon class="size-6" />
-                    TMS Admin
+                    TMS
                 </span>
                 <div class="flex items-center gap-2">
                     <ThemeSwitcher />
@@ -56,7 +74,7 @@
                         {@const Icon = item.icon}
                         <a
                             href={resolve(item.href)}
-                            class="btn justify-start {page.url.pathname === item.href
+                            class="btn justify-start {isActive(item.href)
                                 ? 'preset-filled-primary-500'
                                 : 'hover:preset-tonal'}"
                         >
@@ -72,7 +90,7 @@
         </div>
 
         <footer class="border-t py-4">
-            <div class="container px-4 text-right text-sm opacity-60">TMS Admin</div>
+            <div class="container px-4 text-right text-sm opacity-60">TMS</div>
         </footer>
     </div>
 {/if}

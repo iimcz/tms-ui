@@ -117,7 +117,7 @@
 </script>
 
 <svelte:head>
-    <title>Users — TMS Admin</title>
+    <title>Users — TMS</title>
 </svelte:head>
 
 <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

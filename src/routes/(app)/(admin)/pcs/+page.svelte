@@ -180,7 +180,7 @@
 </script>
 
 <svelte:head>
-    <title>Remote PCs — TMS Admin</title>
+    <title>Remote PCs — TMS</title>
 </svelte:head>
 
 <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
