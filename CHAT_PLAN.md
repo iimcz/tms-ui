@@ -426,7 +426,9 @@ plain HTTP on the local network. Thus:
 
 - Add an "Assistant" item (icon `bot` or `message-square`) to the sidebar in
   `src/routes/(app)/+layout.svelte`.
-- `src/routes/(app)/chat/+layout.svelte` — two columns: conversation list and content.
+- One sidebar: `src/routes/(app)/+layout.svelte` shows the navigation, and under `/chat`
+  also the conversation list below it. The chat pages use the full width and height of the
+  viewport. There is no footer.
 - `src/routes/(app)/chat/+page.svelte` — empty state with a "New conversation" button.
 - `src/routes/(app)/chat/[id]/+page.svelte` — the conversation.
 - The chat area fills the viewport height. The message list scrolls; the composer stays at
@@ -440,7 +442,7 @@ plain HTTP on the local network. Thus:
 - Each row: name, time of last activity, a menu with Rename and Delete.
 - Delete asks for confirmation. It removes the messages and the blobs. It also deletes the
   chat session on the server (errors are ignored).
-- On mobile the list is a drawer.
+- Mobile layout is out of scope for now.
 
 ### 3.3 New conversation dialog
 

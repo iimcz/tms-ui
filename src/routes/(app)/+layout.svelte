@@ -4,7 +4,9 @@
     import { page } from "$app/state";
     import { auth, Roles } from "$lib/auth.svelte";
     import { conversations } from "$lib/chat/conversations.svelte";
+    import { chatUi } from "$lib/chat/ui.svelte";
     import ThemeSwitcher from "$lib/components/ThemeSwitcher.svelte";
+    import ConversationList from "$lib/components/chat/ConversationList.svelte";
 
     import Gamepad2Icon from "@lucide/svelte/icons/gamepad-2";
     import BotIcon from "@lucide/svelte/icons/bot";
@@ -33,8 +35,17 @@
         return page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
     }
 
+    /** The Assistant pages fill the viewport and show the conversations in the sidebar. */
+    const isChat = $derived(isActive("/chat"));
+
     $effect(() => {
         if (!auth.isLoggedIn) goto(resolve("/login"), { replaceState: true });
+    });
+
+    // The store stays open until logout or a user change.
+    $effect(() => {
+        if (auth.userId) conversations.open(auth.userId);
+        else conversations.close();
     });
 
     function logout() {
@@ -46,11 +57,15 @@
 </script>
 
 {#if auth.isLoggedIn}
-    <div class="grid min-h-screen grid-rows-[auto_1fr_auto]">
+    <div class="grid grid-rows-[auto_1fr] {isChat ? 'h-dvh' : 'min-h-screen'}">
         <header
             class="sticky top-0 z-10 border-b border-surface-200-800 bg-surface-50-950/80 backdrop-blur"
         >
-            <div class="container mx-auto flex h-16 items-center justify-between gap-4 px-4">
+            <div
+                class="flex h-16 items-center justify-between gap-4 px-4 {isChat
+                    ? ''
+                    : 'container mx-auto'}"
+            >
                 <span class="flex items-center gap-2 text-lg font-bold">
                     <Gamepad2Icon class="size-6" />
                     TMS
@@ -66,9 +81,15 @@
         </header>
 
         <div
-            class="container mx-auto grid grid-cols-1 gap-8 px-4 py-8 md:grid-cols-[220px_minmax(0px,_1fr)]"
+            class={isChat
+                ? "grid min-h-0 grid-cols-1 gap-4 p-4 md:grid-cols-[16rem_minmax(0px,_1fr)]"
+                : "container mx-auto grid grid-cols-1 gap-8 px-4 py-8 md:grid-cols-[220px_minmax(0px,_1fr)]"}
         >
-            <aside class="sticky top-20 hidden self-start md:block">
+            <aside
+                class="hidden md:flex md:flex-col md:gap-4 {isChat
+                    ? 'min-h-0'
+                    : 'sticky top-20 self-start'}"
+            >
                 <nav class="flex flex-col gap-1">
                     {#each navItems as item (item.href)}
                         {@const Icon = item.icon}
@@ -83,14 +104,18 @@
                         </a>
                     {/each}
                 </nav>
+                {#if isChat}
+                    <section
+                        class="flex min-h-0 flex-1 flex-col border-t border-surface-200-800 pt-4"
+                        aria-label="Conversations"
+                    >
+                        <ConversationList onnew={() => (chatUi.newDialogOpen = true)} />
+                    </section>
+                {/if}
             </aside>
-            <main class="min-w-0">
+            <main class="min-w-0 {isChat ? 'min-h-0' : ''}">
                 {@render children()}
             </main>
         </div>
-
-        <footer class="border-t py-4">
-            <div class="container px-4 text-right text-sm opacity-60">TMS</div>
-        </footer>
     </div>
 {/if}

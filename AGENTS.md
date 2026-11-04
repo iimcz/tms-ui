@@ -46,10 +46,11 @@ fix everything they report.** A commit must not be created while any of the thre
 - `src/lib/chat/markdown.ts` — the only place that turns model output into HTML; always
   sanitize with DOMPurify
 - `src/routes/(auth)/login` — the only unauthenticated page
-- `src/routes/(app)` — dashboard shell (sidebar nav filtered by role); `/` redirects by role
+- `src/routes/(app)` — dashboard shell (sidebar nav filtered by role); `/` redirects by role.
+  Under `/chat` the shell fills the viewport and the sidebar also holds the conversation list
 - `src/routes/(app)/(admin)` — Administrator-only pages (users, pcs); its layout redirects
   other roles to `/chat`
-- `src/routes/(app)/chat` — the Assistant: conversation list and conversation pages
+- `src/routes/(app)/chat` — the Assistant: empty state and conversation pages
 - `src/lib/components` — shared components; the PCs page wizards (import game/kiosk, copy
   from PC) and the fan-out results table
 - `src/lib/components/chat` — Assistant components

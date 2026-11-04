@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { resolve } from "$app/paths";
     import { page } from "$app/state";
     import { autonomyOption } from "$lib/chat/autonomy";
     import { conversations } from "$lib/chat/conversations.svelte";
@@ -9,8 +8,6 @@
     import Composer from "$lib/components/chat/Composer.svelte";
     import MessageList from "$lib/components/chat/MessageList.svelte";
     import ResourceChips from "$lib/components/chat/ResourceChips.svelte";
-
-    import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
 
     const conversation = $derived(page.params.id ? conversations.get(page.params.id) : undefined);
     const conversationId = $derived(conversation?.id ?? null);
@@ -71,13 +68,6 @@
 <div class="flex h-full flex-col rounded-lg border border-surface-200-800 bg-surface-100-900">
     <header class="flex flex-col gap-2 border-b border-surface-200-800 p-4">
         <div class="flex items-center gap-2">
-            <a
-                class="btn-icon hover:preset-tonal lg:hidden"
-                href={resolve("/chat")}
-                aria-label="Back"
-            >
-                <ArrowLeftIcon class="size-5" />
-            </a>
             <h1 class="min-w-0 flex-1 truncate text-lg font-bold">
                 {conversation?.title ??
                     (conversations.ready ? "Conversation not found" : "Loading…")}
