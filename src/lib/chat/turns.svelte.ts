@@ -6,7 +6,14 @@ import { newId } from "./ids";
 import { applyEvent, historyForModel, loadMessages } from "./messages";
 import { notifyTurnFinished, scheduleNotificationPermission } from "./notifications";
 import { ensureSession } from "./session";
-import type { AssistantMessage, ChatMessage, UserMessage } from "./types";
+import { blobToDataUrl, getBlob } from "./attachments";
+import type {
+    AssistantMessage,
+    ChatMessage,
+    DocumentAttachment,
+    ImageAttachment,
+    UserMessage
+} from "./types";
 
 /** IndexedDB write interval for a running turn. Each text delta would be too many writes. */
 const PERSIST_INTERVAL_MS = 500;
@@ -80,15 +87,20 @@ class TurnService {
         this.reconnecting.clear();
     }
 
-    async send(conversationId: string, text: string): Promise<void> {
+    async send(
+        conversationId: string,
+        text: string,
+        images: ImageAttachment[] = [],
+        documents: DocumentAttachment[] = []
+    ): Promise<void> {
         if (this.isRunning(conversationId)) return;
         const message: UserMessage = {
             id: newId(),
             conversationId,
             role: "user",
             text,
-            images: [],
-            documents: [],
+            images,
+            documents,
             resources: [],
             createdAt: new Date().toISOString()
         };
@@ -147,7 +159,7 @@ class TurnService {
                 documentIds: conversation.pinnedDocuments.flatMap((document) =>
                     document.documentId ? [document.documentId] : []
                 ),
-                messages: history
+                messages: await withImageData(history)
             });
             message = { ...message, turnId };
             await this.#save(message);
@@ -306,6 +318,25 @@ class TurnService {
         await tx.done;
         conversations.notifyMessagesChanged(message.conversationId);
     }
+}
+
+/**
+ * Adds the image data to the user messages of a request. The server is stateless for the
+ * history (CHAT_PLAN.md §2.3), so each turn sends the images again.
+ */
+async function withImageData(messages: ChatMessage[]): Promise<ChatMessage[]> {
+    return Promise.all(
+        messages.map(async (message) => {
+            if (message.role !== "user" || message.images.length === 0) return message;
+            const images = await Promise.all(
+                message.images.map(async (image) => {
+                    const blob = await getBlob(image.blobId);
+                    return blob ? { ...image, dataUrl: await blobToDataUrl(blob) } : image;
+                })
+            );
+            return { ...message, images };
+        })
+    );
 }
 
 /** A timestamp after `previous`, so the message order stays correct in the same millisecond. */

@@ -21,6 +21,14 @@ export interface ChatApi {
     children(kind: ResourceKind, id: string, signal?: AbortSignal): Promise<ResourceNode[]>;
     createSession(resources: ResourceRef[]): Promise<{ sessionId: string; items: ItemStatus[] }>;
     deleteSession(sessionId: string): Promise<void>;
+    /** Pre-processing state of the resources and documents of a session (§2.4). */
+    getSession(sessionId: string): Promise<{ items: ItemStatus[] }>;
+    /** Uploads one document. Pre-processing starts on the server and continues after the reply. */
+    uploadDocument(
+        sessionId: string,
+        file: Blob,
+        name: string
+    ): Promise<{ documentId: string; status: ItemStatus["status"] }>;
     /** Starts a turn as a server job (§2.12). The events come from `turnEvents`. */
     startTurn(sessionId: string, request: TurnRequest): Promise<{ turnId: string }>;
     /** Replays the events after `after`, then streams live events until the turn ends. */
@@ -57,6 +65,14 @@ const httpChatApi: ChatApi = {
     },
     deleteSession(sessionId) {
         return api(sessionPath(sessionId), { method: "DELETE" });
+    },
+    getSession(sessionId) {
+        return api(sessionPath(sessionId));
+    },
+    uploadDocument(sessionId, file, name) {
+        const body = new FormData();
+        body.append("file", file, name);
+        return api(`${sessionPath(sessionId)}/documents`, { method: "POST", body });
     },
     startTurn(sessionId, request) {
         return api(`${sessionPath(sessionId)}/turns`, {

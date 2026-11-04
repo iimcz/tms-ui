@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { findDocument, openBlob } from "$lib/chat/attachments";
     import { CONFIDENCE_PRESETS } from "$lib/chat/autonomy";
     import { safeUrl } from "$lib/chat/markdown";
     import type { Source } from "$lib/chat/types";
@@ -11,8 +12,28 @@
     let {
         sources,
         messageId,
+        conversationId,
         highlighted
-    }: { sources: Source[]; messageId: string; highlighted: string | null } = $props();
+    }: {
+        sources: Source[];
+        messageId: string;
+        conversationId: string;
+        highlighted: string | null;
+    } = $props();
+
+    let error = $state("");
+
+    /** Opens the original file of a document source from IndexedDB (CHAT_PLAN.md §2.11). */
+    async function openDocument(documentId: string) {
+        error = "";
+        try {
+            const document = await findDocument(conversationId, documentId);
+            if (!document) throw new Error("This file is not stored in this browser.");
+            await openBlob(document.blobId, document.name);
+        } catch (e) {
+            error = e instanceof Error ? e.message : String(e);
+        }
+    }
 
     const icons = {
         document: FileTextIcon,
@@ -52,6 +73,13 @@
                                 rel="noopener noreferrer">{source.title}</a
                             >
                             <!-- eslint-enable svelte/no-navigation-without-resolve -->
+                        {:else if source.type === "document" && source.documentId}
+                            {@const documentId = source.documentId}
+                            <button
+                                type="button"
+                                class="text-left text-primary-500 hover:underline"
+                                onclick={() => openDocument(documentId)}>{source.title}</button
+                            >
                         {:else}
                             <span>{source.title}</span>
                         {/if}
@@ -74,4 +102,7 @@
             </li>
         {/each}
     </ol>
+    {#if error}
+        <p class="mt-1 text-xs text-error-500" role="alert">{error}</p>
+    {/if}
 </section>

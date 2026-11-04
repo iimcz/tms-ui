@@ -58,7 +58,19 @@ function writeTurns(turns: Record<string, StoredTurn>) {
 }
 
 export function startMockTurn(turnId: string, request: TurnRequest): void {
-    writeTurns({ ...readTurns(), [turnId]: { request, startedAt: Date.now() } });
+    // Image data is large, and localStorage holds about 5 MB. The script needs no image data.
+    const messages = request.messages.map((message) =>
+        message.role === "user"
+            ? {
+                  ...message,
+                  images: message.images.map((image) => ({ ...image, dataUrl: undefined }))
+              }
+            : message
+    );
+    writeTurns({
+        ...readTurns(),
+        [turnId]: { request: { ...request, messages }, startedAt: Date.now() }
+    });
 }
 
 export function cancelMockTurn(turnId: string): void {
@@ -233,20 +245,34 @@ function buildSchedule(turnId: string, request: TurnRequest): TimedEvent[] {
 }
 
 function sources(request: TurnRequest, resource: string): Source[] {
-    const result: Source[] = [
-        {
-            id: "1",
-            type: "resource",
+    const lastUser = [...request.messages]
+        .reverse()
+        .find((message): message is UserMessage => message.role === "user");
+    const document = lastUser?.documents.find((item) => item.documentId);
+    const result: Source[] = [];
+    if (document?.documentId) {
+        result.push({
+            id: "4",
+            type: "document",
             confidence: "high",
-            title: resource,
-            resourceKey: request.resources[0]
-                ? `${request.resources[0].kind}:${request.resources[0].id}`
-                : undefined,
-            location: "page 4",
-            snippet:
-                "The first release shipped on two floppy disks. The manual describes a copy protection based on a code wheel."
-        }
-    ];
+            title: document.name,
+            documentId: document.documentId,
+            location: "page 1",
+            snippet: "The attached file mentions the release date and the number of disks."
+        });
+    }
+    result.push({
+        id: "1",
+        type: "resource",
+        confidence: "high",
+        title: resource,
+        resourceKey: request.resources[0]
+            ? `${request.resources[0].kind}:${request.resources[0].id}`
+            : undefined,
+        location: "page 4",
+        snippet:
+            "The first release shipped on two floppy disks. The manual describes a copy protection based on a code wheel."
+    });
     if (request.autonomyLevel !== "strict") {
         result.push({
             id: "2",
@@ -277,9 +303,17 @@ function answerText(request: TurnRequest, resource: string): string {
         request.autonomyLevel === "open"
             ? "\n\nCode wheels were common in games of that period [3]."
             : "";
+    // Source [4] exists only for a document in the last user message (see sources()).
+    const lastUser = [...request.messages]
+        .reverse()
+        .find((message): message is UserMessage => message.role === "user");
+    const hasDocument = lastUser?.documents.some((item) => item.documentId) ?? false;
+    const document = hasDocument
+        ? "\n\nYour attached file gives the same number of disks [4]."
+        : "";
     return `## Summary
 
-The first release of **${resource}** shipped on two floppy disks, and its copy protection used a code wheel [1].${web}${model}
+The first release of **${resource}** shipped on two floppy disks, and its copy protection used a code wheel [1].${web}${model}${document}
 
 ### Findings
 

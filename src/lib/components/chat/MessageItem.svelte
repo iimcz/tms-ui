@@ -1,9 +1,13 @@
 <script lang="ts">
+    import { openBlob } from "$lib/chat/attachments";
     import { autonomyOption } from "$lib/chat/autonomy";
+    import { processing } from "$lib/chat/processing.svelte";
     import { copyText } from "$lib/chat/clipboard";
     import { assistantText, type ChatMessage } from "$lib/chat/types";
+    import AttachmentChip from "./AttachmentChip.svelte";
     import Markdown from "./Markdown.svelte";
     import SourceList from "./SourceList.svelte";
+    import StoredImage from "./StoredImage.svelte";
     import ToolStep from "./ToolStep.svelte";
 
     import CheckIcon from "@lucide/svelte/icons/check";
@@ -16,12 +20,15 @@
         isLast,
         canRegenerate,
         reconnecting = false,
+        sessionId = null,
         onregenerate
     }: {
         message: ChatMessage;
         isLast: boolean;
         canRegenerate: boolean;
         reconnecting?: boolean;
+        /** For the pre-processing state of the attached documents. */
+        sessionId?: string | null;
         onregenerate: () => void;
     } = $props();
 
@@ -57,12 +64,36 @@
 </script>
 
 {#if message.role === "user"}
-    <div class="flex justify-end">
-        <div
-            class="max-w-[85%] rounded-container preset-tonal-primary px-4 py-2 break-words whitespace-pre-wrap"
-        >
-            {message.text}
-        </div>
+    <div class="flex flex-col items-end gap-2">
+        {#if message.images.length > 0}
+            <div class="flex max-w-[85%] flex-wrap justify-end gap-2">
+                {#each message.images as image (image.id)}
+                    <StoredImage {image} />
+                {/each}
+            </div>
+        {/if}
+        {#if message.documents.length > 0}
+            <div class="flex max-w-[85%] flex-wrap justify-end gap-2">
+                {#each message.documents as document (document.id)}
+                    {@const status = document.documentId
+                        ? processing.status(sessionId, document.documentId)
+                        : undefined}
+                    <AttachmentChip
+                        name={document.name}
+                        status={status?.status}
+                        error={status?.error}
+                        onopen={() => openBlob(document.blobId, document.name)}
+                    />
+                {/each}
+            </div>
+        {/if}
+        {#if message.text}
+            <div
+                class="max-w-[85%] rounded-container preset-tonal-primary px-4 py-2 break-words whitespace-pre-wrap"
+            >
+                {message.text}
+            </div>
+        {/if}
     </div>
 {:else}
     <article class="flex flex-col" aria-busy={live}>
@@ -90,7 +121,12 @@
         {/if}
 
         {#if message.sources.length > 0}
-            <SourceList sources={message.sources} messageId={message.id} {highlighted} />
+            <SourceList
+                sources={message.sources}
+                messageId={message.id}
+                conversationId={message.conversationId}
+                {highlighted}
+            />
         {/if}
 
         {#if live && reconnecting}

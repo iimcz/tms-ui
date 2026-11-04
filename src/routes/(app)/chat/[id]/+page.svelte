@@ -7,7 +7,8 @@
     import { loadMessages } from "$lib/chat/messages";
     import { chatModel } from "$lib/chat/model.svelte";
     import { ensureSession } from "$lib/chat/session";
-    import { contextLevel, estimateTokens, usedTokens } from "$lib/chat/tokens";
+    import { processing } from "$lib/chat/processing.svelte";
+    import { contextLevel, estimateTokens, TOKENS_PER_IMAGE, usedTokens } from "$lib/chat/tokens";
     import { turns } from "$lib/chat/turns.svelte";
     import type { ChatMessage } from "$lib/chat/types";
     import Composer from "$lib/components/chat/Composer.svelte";
@@ -58,6 +59,30 @@
     const running = $derived(conversationId ? turns.isRunning(conversationId) : false);
 
     let draft = $state("");
+    let imageCount = $state(0);
+    let composer = $state<{ addFiles: (files: Iterable<File>) => Promise<void> }>();
+    let dragging = $state(false);
+
+    // Loads the pre-processing state of the session, and polls while items are not ready.
+    $effect(() => {
+        const sessionId = conversation?.sessionId;
+        if (!sessionId) return;
+        processing.watch(sessionId);
+        return () => processing.stop(sessionId);
+    });
+
+    function ondrop(event: DragEvent) {
+        event.preventDefault();
+        dragging = false;
+        const files = [...(event.dataTransfer?.files ?? [])];
+        if (files.length > 0) composer?.addFiles(files);
+    }
+
+    function ondragover(event: DragEvent) {
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        dragging = true;
+    }
     /** A draft for the next conversation. Only "New conversation with the same resources" sets it. */
     let carryDraft: string | null = null;
 
@@ -79,7 +104,8 @@
             conversation.lastUsage?.contextWindow ?? chatModel.info?.contextWindow ?? null;
         if (!contextWindow) return null;
         const used = usedTokens(conversation, messages);
-        const draftTokens = draft.trim() ? estimateTokens(draft) : 0;
+        const draftTokens =
+            (draft.trim() ? estimateTokens(draft) : 0) + imageCount * TOKENS_PER_IMAGE;
         return {
             ...used,
             draft: draftTokens,
@@ -115,7 +141,25 @@
     <title>{conversation?.title ?? "Assistant"} — TMS</title>
 </svelte:head>
 
-<div class="flex h-full flex-col rounded-lg border border-surface-200-800 bg-surface-100-900">
+<!-- Drop target for files (CHAT_PLAN.md §3.4); the attach button is the keyboard path. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+    class="relative flex h-full flex-col rounded-lg border bg-surface-100-900 {dragging
+        ? 'border-primary-500'
+        : 'border-surface-200-800'}"
+    {ondrop}
+    {ondragover}
+    ondragleave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) dragging = false;
+    }}
+>
+    {#if dragging}
+        <div
+            class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-primary-500/10 text-lg font-medium"
+        >
+            Drop files to attach them
+        </div>
+    {/if}
     <header class="flex flex-col gap-2 border-b border-surface-200-800 p-4">
         <div class="flex items-center gap-2">
             <h1 class="min-w-0 flex-1 truncate text-lg font-bold">
@@ -142,6 +186,7 @@
             <ResourceChips
                 resources={conversation.resources}
                 pinned={conversation.pinnedResources}
+                sessionId={conversation.sessionId}
             />
         {/if}
     </header>
@@ -164,6 +209,7 @@
             <MessageList
                 {messages}
                 {running}
+                sessionId={conversation.sessionId}
                 onregenerate={(message) =>
                     message.role === "assistant" && run(() => turns.regenerate(message))}
             />
@@ -190,10 +236,15 @@
             </div>
         {/if}
         <Composer
+            bind:this={composer}
             bind:draft
+            onimagecount={(count) => (imageCount = count)}
+            conversationId={conversation.id}
+            sessionId={conversation.sessionId}
             blocked={context?.full ?? false}
             {running}
-            onsend={(text) => run(() => turns.send(conversation.id, text))}
+            onsend={(text, images, documents) =>
+                run(() => turns.send(conversation.id, text, images, documents))}
             onstop={() => run(() => turns.stop(conversation.id))}
         />
     {/if}

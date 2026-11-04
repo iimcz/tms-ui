@@ -40,7 +40,9 @@ fix everything they report.** A commit must not be created while any of the thre
   tab sync, `/api/chat` client (`api.ts`), resource selection model. Design and phases:
   `CHAT_PLAN.md`. `PUBLIC_CHAT_MOCK=true` swaps the API for an in-browser mock (`mock.ts`).
   Mock prompts with "slow", "queue", "error", "not ready" or "drop" play those scripts
-  (`mock-turns.ts`). Mock turns survive a reload: their timeline is in localStorage
+  (`mock-turns.ts`). Mock turns survive a reload: their timeline is in localStorage.
+  Mock pre-processing takes some seconds; a file or resource with "fail" in its name fails
+  (`mock-sessions.ts`)
 - `src/lib/chat/turns.svelte.ts` — runs assistant turns. It owns the live message, so a
   turn continues when the user opens another conversation
 - `src/lib/chat/markdown.ts` — the only place that turns model output into HTML; always

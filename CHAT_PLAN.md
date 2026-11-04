@@ -549,6 +549,9 @@ POST   /api/chat/sessions/{sessionId}/turns/{turnId}/cancel   → 202
 Each message in `messages` carries its own `resources` and `documentIds`. The top-level
 lists are the conversation scope (base and pinned). `messages` contains user messages and
 completed or stopped assistant messages (§5 data model). Failed turns are not sent.
+Each image in a user message carries `dataUrl` (a `data:` URL of the downscaled image): the
+server keeps no history, so each turn sends the images again. The stored copy has no
+`dataUrl`.
 
 SSE format of the events stream: `event:` is the event type, `id:` is the sequence number,
 `data:` is the JSON payload without the `type` field. For a `source` event the payload is

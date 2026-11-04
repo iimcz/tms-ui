@@ -65,6 +65,8 @@ export interface ImageAttachment {
     name: string;
     mimeType: string;
     blobId: string;
+    /** The image data, in turn requests only. The stored copy has the blob instead. */
+    dataUrl?: string;
 }
 
 export interface DocumentAttachment {

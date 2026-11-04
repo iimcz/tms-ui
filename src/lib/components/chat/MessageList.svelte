@@ -6,10 +6,12 @@
     let {
         messages,
         running,
+        sessionId,
         onregenerate
     }: {
         messages: ChatMessage[];
         running: boolean;
+        sessionId: string | null;
         onregenerate: (message: ChatMessage) => void;
     } = $props();
 
@@ -64,6 +66,7 @@
                 isLast={index === lastAssistantIndex}
                 canRegenerate={!running && index === lastAssistantIndex}
                 reconnecting={turns.reconnecting.has(message.conversationId)}
+                {sessionId}
                 onregenerate={() => onregenerate(message)}
             />
         {/each}

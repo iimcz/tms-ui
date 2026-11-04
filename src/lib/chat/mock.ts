@@ -5,6 +5,7 @@
 import type { ChatApi } from "./api";
 import { newId } from "./ids";
 import { cancelMockTurn, mockTurnEvents, startMockTurn } from "./mock-turns";
+import { addMockItems, deleteMockSession, mockItemStatuses } from "./mock-sessions";
 import { resourceKey, type ResourceNode } from "./types";
 
 interface MockVersion {
@@ -222,17 +223,36 @@ export const mockChatApi: ChatApi = {
 
     async createSession(resources) {
         await delay(300);
-        return {
-            sessionId: newId(),
-            items: resources.map((resource) => ({
+        const sessionId = newId();
+        // Resources take 5 to 15 seconds, so the chat starts before they are ready.
+        addMockItems(
+            sessionId,
+            resources.map((resource) => ({
                 key: resourceKey(resource),
-                status: "processing" as const
+                name: resource.label,
+                min: 5000,
+                max: 15000
             }))
-        };
+        );
+        return { sessionId, items: mockItemStatuses(sessionId) };
     },
 
-    async deleteSession() {
+    async deleteSession(sessionId) {
         await delay(100);
+        deleteMockSession(sessionId);
+    },
+
+    async getSession(sessionId) {
+        await delay(150);
+        return { items: mockItemStatuses(sessionId) };
+    },
+
+    async uploadDocument(sessionId, file, name) {
+        // The upload itself: about 1 second for each 5 MB.
+        await delay(400 + file.size / 5000);
+        const documentId = newId();
+        addMockItems(sessionId, [{ key: documentId, name, min: 4000, max: 10000 }]);
+        return { documentId, status: "processing" as const };
     },
 
     async startTurn(_sessionId, request) {
