@@ -64,6 +64,7 @@ tms-backend sends Server-Sent Events with these types:
 | `usage`         | `{ promptTokens, completionTokens, contextWindow }` | Token use of the last model call                               |
 | `error`         | `{ message, code }`                                 | The turn failed                                                |
 | `done`          | `{}`                                                | The turn is complete                                           |
+| `cancelled`     | `{}`                                                | The turn stopped after a cancel request                        |
 
 Each event has an SSE `id:` field with a sequence number. The client uses it to reconnect
 (§2.12).
@@ -296,7 +297,8 @@ Server side (for later):
   replays the events after `seq` and then streams live events.
 - The server keeps the buffer of a completed turn for a configurable time, for example
   24 hours. Then it deletes the buffer. The client has the result in its history by then.
-- `POST .../turns/{turnId}/cancel` stops the turn.
+- `POST .../turns/{turnId}/cancel` stops the turn. The event stream then ends with a
+  `cancelled` event, so a tab that did not send the cancel also sees the stop.
 - The server can queue turns when resources are limited. The `turn` event reports
   `queued`, then `running`.
 
@@ -311,7 +313,10 @@ Client side:
   Retry button.
 - One running turn per conversation. Send is disabled in that conversation while a turn
   runs. The user can use other conversations at the same time.
-- Stop calls cancel. The partial answer stays with the status "stopped".
+- Stop calls cancel, also from a tab that does not follow the turn. The partial answer
+  stays with the status "stopped".
+- On logout the client stops following without a cancel. The server job continues, and the
+  client follows it again after the next sign-in.
 
 UI:
 
@@ -400,10 +405,11 @@ Backend changes (for later):
 The same conversation can be open in two tabs. Without coordination, both tabs follow the
 same running turn and write the same events to IndexedDB.
 
-- Follow a turn only while the tab holds the Web Lock `tms.chat.turn.<turnId>`
-  (`navigator.locks.request` with `ifAvailable: true`). If the lock is not available, the
-  tab does not connect. When the tab that holds the lock closes, the browser releases the
-  lock. Another open tab then gets it and continues.
+- Follow a turn only while the tab holds the Web Lock `tms.chat.turn.<messageId>`. Each tab
+  that knows about the turn waits for the lock (`navigator.locks.request` without
+  `ifAvailable`). When the tab that holds the lock closes, the browser gives the lock to the
+  next tab. That tab reads the message again and continues from its `lastEventSeq`.
+- Tabs that wait show the progress from IndexedDB, at the write interval (500 ms).
 - After each write, post `{ conversationId }` on a `BroadcastChannel("tms.chat")`. Other
   tabs read the changed conversation again from IndexedDB. This also updates the
   conversation list (new, renamed and deleted conversations).

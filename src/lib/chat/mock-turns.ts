@@ -1,44 +1,88 @@
-// Mock turn runner for the in-browser API (mock.ts). It plays a script of events with
-// timers, like a server job (CHAT_PLAN.md §2.12). Words in the prompt select the script:
+// Mock turn runner for the in-browser API (mock.ts). A real server runs a turn as a job
+// that continues when the browser reloads (CHAT_PLAN.md §2.12). The mock does the same with a
+// timeline: each turn is a fixed schedule of events, computed from the request and the turn
+// id. localStorage keeps the request and the start time, so after a reload (or in another
+// tab) the mock replays the events whose time has passed and then continues live.
+//
+// Words in the prompt select the script:
 //
 // - "slow": the tool call runs for about 20 s and reports progress.
 // - "queue": the turn waits 3 s in the queue first.
 // - "error": the turn fails after the first sentence.
 // - "not ready": the tool reports that pre-processing is not complete.
+// - "drop": the first connection closes after 2.5 s, so the client must reconnect.
 
-import { newId } from "./ids";
+import { ApiError } from "$lib/api";
 import type { ChatEvent, SequencedEvent, Source, TurnRequest, UserMessage } from "./types";
 
-interface MockTurn {
-    events: SequencedEvent[];
-    ended: boolean;
-    controller: AbortController;
-    /** Wakes the readers that wait for the next event. */
-    wake: (() => void)[];
+const STORAGE_KEY = "tms.chat.mock.turns";
+/** The mock forgets turns after this time, like the server deletes old event buffers. */
+const RETENTION_MS = 24 * 60 * 60 * 1000;
+/** Upper bound for one wait, so a cancel from another tab is seen soon. */
+const POLL_MS = 500;
+const CONTEXT_WINDOW = 32768;
+const DROP_AFTER_MS = 2500;
+
+/** Turns whose "drop" connection closed already. In memory: a reload drops again. */
+const dropped = new Set<string>();
+
+interface StoredTurn {
+    request: TurnRequest;
+    startedAt: number;
+    cancelledAt?: number;
 }
 
-const turns = new Map<string, MockTurn>();
+interface TimedEvent {
+    /** Milliseconds after the start of the turn. */
+    at: number;
+    event: ChatEvent;
+}
 
-const CONTEXT_WINDOW = 32768;
+function readTurns(): Record<string, StoredTurn> {
+    try {
+        const turns = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Record<
+            string,
+            StoredTurn
+        >;
+        const now = Date.now();
+        return Object.fromEntries(
+            Object.entries(turns).filter(([, turn]) => now - turn.startedAt < RETENTION_MS)
+        );
+    } catch {
+        return {};
+    }
+}
 
-export function startMockTurn(request: TurnRequest): string {
-    const turnId = newId();
-    const turn: MockTurn = {
-        events: [],
-        ended: false,
-        controller: new AbortController(),
-        wake: []
-    };
-    turns.set(turnId, turn);
-    play(turn, turnId, request).finally(() => {
-        turn.ended = true;
-        notify(turn);
-    });
-    return turnId;
+function writeTurns(turns: Record<string, StoredTurn>) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
+}
+
+export function startMockTurn(turnId: string, request: TurnRequest): void {
+    writeTurns({ ...readTurns(), [turnId]: { request, startedAt: Date.now() } });
 }
 
 export function cancelMockTurn(turnId: string): void {
-    turns.get(turnId)?.controller.abort();
+    const turns = readTurns();
+    const turn = turns[turnId];
+    if (turn && turn.cancelledAt === undefined) {
+        writeTurns({ ...turns, [turnId]: { ...turn, cancelledAt: Date.now() } });
+    }
+}
+
+/** The events of the turn at this moment: the schedule up to now, and a cancel if any. */
+function eventsSoFar(turn: StoredTurn, schedule: TimedEvent[]) {
+    const now = Date.now();
+    const limit = Math.min(now, turn.cancelledAt ?? now) - turn.startedAt;
+    const events: SequencedEvent[] = schedule
+        .filter((item) => item.at <= limit)
+        .map((item, index) => ({ ...item.event, seq: index + 1 }) as SequencedEvent);
+    const complete = events.length === schedule.length;
+    if (turn.cancelledAt !== undefined && !complete) {
+        events.push({ type: "cancelled", seq: events.length + 1 });
+    }
+    const ended = complete || turn.cancelledAt !== undefined;
+    const next = ended ? null : schedule[events.length].at + turn.startedAt;
+    return { events, ended, next };
 }
 
 export async function* mockTurnEvents(
@@ -46,136 +90,146 @@ export async function* mockTurnEvents(
     after: number,
     signal: AbortSignal
 ): AsyncGenerator<SequencedEvent> {
-    const turn = turns.get(turnId);
-    if (!turn) throw new Error("The turn does not exist.");
-    let next = after;
+    let turn = readTurns()[turnId];
+    if (!turn) throw new ApiError("The turn does not exist.", 404);
+    const schedule = buildSchedule(turnId, turn.request);
+    const drop = !dropped.has(turnId) && lastPrompt(turn.request).includes("drop");
+    let sent = after;
+
     while (!signal.aborted) {
-        const pending = turn.events.filter((event) => event.seq > next);
-        for (const event of pending) {
+        turn = readTurns()[turnId] ?? turn;
+        const { events, ended, next } = eventsSoFar(turn, schedule);
+        for (const event of events.slice(sent)) {
             yield event;
-            next = event.seq;
+            sent = event.seq;
         }
-        if (turn.ended) return;
+        if (ended) return;
+        if (drop && Date.now() - turn.startedAt > DROP_AFTER_MS) {
+            dropped.add(turnId);
+            return;
+        }
+        const wait = Math.max(0, Math.min(POLL_MS, (next ?? 0) - Date.now()));
         await new Promise<void>((resolve) => {
-            turn.wake.push(resolve);
-            signal.addEventListener("abort", () => resolve(), { once: true });
+            const timer = setTimeout(resolve, wait);
+            signal.addEventListener(
+                "abort",
+                () => {
+                    clearTimeout(timer);
+                    resolve();
+                },
+                { once: true }
+            );
         });
     }
 }
 
-function notify(turn: MockTurn) {
-    const wake = turn.wake;
-    turn.wake = [];
-    wake.forEach((resolve) => resolve());
+function lastPrompt(request: TurnRequest): string {
+    const lastUser = [...request.messages]
+        .reverse()
+        .find((message): message is UserMessage => message.role === "user");
+    return lastUser?.text.toLowerCase() ?? "";
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-        if (signal.aborted) return reject(signal.reason);
-        const timer = setTimeout(resolve, ms);
-        signal.addEventListener(
-            "abort",
-            () => {
-                clearTimeout(timer);
-                reject(signal.reason);
-            },
-            { once: true }
-        );
-    });
-}
-
-async function play(turn: MockTurn, turnId: string, request: TurnRequest): Promise<void> {
-    const signal = turn.controller.signal;
-    const emit = (event: ChatEvent) => {
-        turn.events.push({ ...event, seq: turn.events.length + 1 } as SequencedEvent);
-        notify(turn);
+/** A small seeded random generator, so every tab computes the same schedule. */
+function seededRandom(seed: string): () => number {
+    let state = 0;
+    for (const char of seed) state = (state * 31 + char.charCodeAt(0)) >>> 0;
+    return () => {
+        state = (state * 1664525 + 1013904223) >>> 0;
+        return state / 2 ** 32;
     };
-    const stream = async (text: string) => {
+}
+
+function buildSchedule(turnId: string, request: TurnRequest): TimedEvent[] {
+    const random = seededRandom(turnId);
+    const schedule: TimedEvent[] = [];
+    let time = 0;
+    const emit = (event: ChatEvent, delay = 0) => {
+        time += delay;
+        schedule.push({ at: time, event });
+    };
+    const stream = (text: string) => {
         for (let index = 0; index < text.length;) {
-            const size = 3 + Math.floor(Math.random() * 6);
-            emit({ type: "text", delta: text.slice(index, index + size) });
+            const size = 3 + Math.floor(random() * 6);
+            emit({ type: "text", delta: text.slice(index, index + size) }, 15);
             index += size;
-            await sleep(15, signal);
         }
     };
 
     const lastUser = [...request.messages]
         .reverse()
         .find((message): message is UserMessage => message.role === "user");
-    const prompt = lastUser?.text.toLowerCase() ?? "";
+    const prompt = lastPrompt(request);
     const resource = request.resources[0]?.label ?? "the selected resources";
 
-    try {
-        if (prompt.includes("queue")) {
-            emit({ type: "turn", turnId, state: "queued" });
-            await sleep(3000, signal);
-        }
-        emit({ type: "turn", turnId, state: "running" });
-        await sleep(400, signal);
+    if (prompt.includes("queue")) emit({ type: "turn", turnId, state: "queued" });
+    emit({ type: "turn", turnId, state: "running" }, prompt.includes("queue") ? 3000 : 0);
+    time += 400;
 
-        await stream(`I will search ${resource} first.\n\n`);
-        if (prompt.includes("error")) {
-            await sleep(500, signal);
-            emit({ type: "error", message: "The model server did not respond (mock error)." });
-            return;
-        }
+    stream(`I will search ${resource} first.\n\n`);
+    if (prompt.includes("error")) {
+        emit({ type: "error", message: "The model server did not respond (mock error)." }, 500);
+        return schedule;
+    }
 
-        const toolId = newId();
-        emit({
-            type: "tool_call",
-            id: toolId,
-            name: "search_resources",
-            arguments: JSON.stringify({ query: lastUser?.text.slice(0, 60) ?? "", limit: 5 })
-        });
+    const toolId = `${turnId}-tool-1`;
+    emit({
+        type: "tool_call",
+        id: toolId,
+        name: "search_resources",
+        arguments: JSON.stringify({ query: lastUser?.text.slice(0, 60) ?? "", limit: 5 })
+    });
 
-        if (prompt.includes("not ready")) {
-            await sleep(800, signal);
-            emit({
+    if (prompt.includes("not ready")) {
+        emit(
+            {
                 type: "tool_result",
                 id: toolId,
                 isError: true,
                 content: `"${resource}" is still in pre-processing. Try again in a moment.`
-            });
-            await stream(
-                `The search tool cannot use **${resource}** yet, because the server is still preparing it. ` +
-                    "Ask again in a moment, or ask about a different resource."
-            );
-            emit(usage(request, 120));
-            emit({ type: "done" });
-            return;
-        }
+            },
+            800
+        );
+        stream(
+            `The search tool cannot use **${resource}** yet, because the server is still preparing it. ` +
+                "Ask again in a moment, or ask about a different resource."
+        );
+        emit(usage(request, 120));
+        emit({ type: "done" });
+        return schedule;
+    }
 
-        const slow = prompt.includes("slow");
-        const steps = slow ? 10 : 2;
-        for (let step = 1; step <= steps; step++) {
-            await sleep(slow ? 2000 : 400, signal);
-            emit({
+    const slow = prompt.includes("slow");
+    const steps = slow ? 10 : 2;
+    for (let step = 1; step <= steps; step++) {
+        emit(
+            {
                 type: "tool_progress",
                 id: toolId,
                 message: `Searching document ${step} of ${steps}`,
                 percent: Math.round((step / steps) * 100)
-            });
-        }
-        emit({
-            type: "tool_result",
-            id: toolId,
-            isError: false,
-            content: JSON.stringify({
-                matches: [
-                    { resource, location: "page 4", score: 0.91 },
-                    { resource, location: "page 12", score: 0.77 }
-                ]
-            })
-        });
-
-        for (const source of sources(request, resource)) emit({ type: "source", source });
-        const answer = answerText(request, resource);
-        await stream(answer);
-        emit(usage(request, answer.length / 4));
-        emit({ type: "done" });
-    } catch {
-        // Cancelled: the turn ends without more events.
+            },
+            slow ? 2000 : 400
+        );
     }
+    emit({
+        type: "tool_result",
+        id: toolId,
+        isError: false,
+        content: JSON.stringify({
+            matches: [
+                { resource, location: "page 4", score: 0.91 },
+                { resource, location: "page 12", score: 0.77 }
+            ]
+        })
+    });
+
+    for (const source of sources(request, resource)) emit({ type: "source", source });
+    const answer = answerText(request, resource);
+    stream(answer);
+    emit(usage(request, answer.length / 4));
+    emit({ type: "done" });
+    return schedule;
 }
 
 function sources(request: TurnRequest, resource: string): Source[] {

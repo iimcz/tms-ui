@@ -169,7 +169,9 @@ export type ChatEvent =
     | { type: "tool_result"; id: string; content: string; isError: boolean }
     | ({ type: "usage" } & Usage)
     | { type: "error"; message: string; code?: string }
-    | { type: "done" };
+    | { type: "done" }
+    /** The turn ended because of a cancel request, from any tab. */
+    | { type: "cancelled" };
 
 export type SequencedEvent = ChatEvent & { seq: number };
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { turns } from "$lib/chat/turns.svelte";
     import type { ChatMessage } from "$lib/chat/types";
     import MessageItem from "./MessageItem.svelte";
 
@@ -18,10 +19,16 @@
     let followBottom = true;
     let lastUserId: string | undefined;
 
+    let lastScrollTop = 0;
+
+    // Only a scroll up stops the follow. The scroll event comes one frame after a scroll, so
+    // content that grew in that frame must not count as a scroll up.
     function onscroll() {
         if (!container) return;
         const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
-        followBottom = distance < 48;
+        if (distance < 48) followBottom = true;
+        else if (container.scrollTop < lastScrollTop) followBottom = false;
+        lastScrollTop = container.scrollTop;
     }
 
     function scrollToBottom() {
@@ -56,6 +63,7 @@
                 {message}
                 isLast={index === lastAssistantIndex}
                 canRegenerate={!running && index === lastAssistantIndex}
+                reconnecting={turns.reconnecting.has(message.conversationId)}
                 onregenerate={() => onregenerate(message)}
             />
         {/each}

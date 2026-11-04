@@ -4,6 +4,7 @@
     import { page } from "$app/state";
     import { auth, Roles } from "$lib/auth.svelte";
     import { conversations } from "$lib/chat/conversations.svelte";
+    import { turns } from "$lib/chat/turns.svelte";
     import { chatUi } from "$lib/chat/ui.svelte";
     import ThemeSwitcher from "$lib/components/ThemeSwitcher.svelte";
     import ConversationList from "$lib/components/chat/ConversationList.svelte";
@@ -44,12 +45,13 @@
 
     // The store stays open until logout or a user change.
     $effect(() => {
-        if (auth.userId) conversations.open(auth.userId);
+        if (auth.userId) conversations.open(auth.userId).then(() => turns.resume());
         else conversations.close();
     });
 
     function logout() {
         // Closes the database only. The history stays for the next sign-in (CHAT_PLAN.md §2.3).
+        turns.detach();
         conversations.close();
         auth.logout();
         goto(resolve("/login"), { replaceState: true });

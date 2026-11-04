@@ -199,7 +199,9 @@ export const mockChatApi: ChatApi = {
 
     async startTurn(_sessionId, request) {
         await delay(200);
-        return { turnId: startMockTurn(request) };
+        const turnId = newId();
+        startMockTurn(turnId, request);
+        return { turnId };
     },
 
     turnEvents(_sessionId, turnId, after, signal) {

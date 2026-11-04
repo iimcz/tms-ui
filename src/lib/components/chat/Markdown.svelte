@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import { renderMarkdown } from "$lib/chat/markdown";
 
     let {
@@ -10,12 +11,17 @@
     let html = $state("");
     let frame = 0;
 
-    // Renders at most once per animation frame. A long answer gets many small deltas, and
-    // each render parses the full text.
+    // While the answer streams, renders at most once per animation frame: a long answer gets
+    // many small deltas, and each render parses the full text. Otherwise renders at once. A
+    // hidden tab runs no animation frames, and a finished answer must still show.
     $effect(() => {
         const value = text;
         const isStreaming = streaming;
         cancelAnimationFrame(frame);
+        if (!isStreaming || !untrack(() => html)) {
+            html = renderMarkdown(value, isStreaming);
+            return;
+        }
         frame = requestAnimationFrame(() => (html = renderMarkdown(value, isStreaming)));
         return () => cancelAnimationFrame(frame);
     });

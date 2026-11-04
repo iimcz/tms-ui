@@ -60,6 +60,8 @@ export function applyEvent(message: AssistantMessage, event: ChatEvent): Assista
             return { ...message, status: "error", error: event.message };
         case "done":
             return { ...message, status: "done" };
+        case "cancelled":
+            return { ...message, status: "stopped" };
         case "usage":
             return message;
     }

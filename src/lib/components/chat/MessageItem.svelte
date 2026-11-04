@@ -15,11 +15,13 @@
         message,
         isLast,
         canRegenerate,
+        reconnecting = false,
         onregenerate
     }: {
         message: ChatMessage;
         isLast: boolean;
         canRegenerate: boolean;
+        reconnecting?: boolean;
         onregenerate: () => void;
     } = $props();
 
@@ -91,7 +93,14 @@
             <SourceList sources={message.sources} messageId={message.id} {highlighted} />
         {/if}
 
-        {#if message.status === "error"}
+        {#if live && reconnecting}
+            <p class="mt-2 flex items-center gap-2 text-sm text-warning-600-400" role="status">
+                <LoaderIcon class="size-4 animate-spin" />
+                The connection dropped. Reconnecting…
+            </p>
+        {/if}
+
+        {#if message.status === "error" || message.status === "lost"}
             <div
                 class="mt-2 flex flex-wrap items-center gap-2 rounded-base border border-error-500 px-3 py-2 text-sm"
                 role="alert"
@@ -105,7 +114,7 @@
             <p class="mt-2 text-xs opacity-60">Stopped.</p>
         {/if}
 
-        {#if !live && message.status !== "error"}
+        {#if !live && message.status !== "error" && message.status !== "lost"}
             <div class="mt-1 flex items-center gap-1 text-xs opacity-70">
                 <button
                     class="btn-icon btn-icon-sm hover:preset-tonal"
