@@ -32,9 +32,7 @@
     /** Changes on each open, so the tree starts again with no search and no expanded nodes. */
     let instance = $state(0);
 
-    const canContinue = $derived(
-        step === 0 ? selection.size > 0 : step === 2 ? title.trim().length > 0 : true
-    );
+    const canContinue = $derived(step !== 2 || title.trim().length > 0);
 
     // Resets the form on each open. Only `open` is a dependency; untrack the rest, because
     // `instance++` reads the value it writes.
@@ -55,7 +53,7 @@
     function suggestedTitle(): string {
         const refs = selection.refs;
         const first = refs.find((ref) => ref.kind === "work") ?? refs[0];
-        if (!first) return "";
+        if (!first) return "New conversation";
         const more = refs.length - 1;
         return (more > 0 ? `${first.label} +${more} more` : first.label).slice(0, TITLE_MAX_LENGTH);
     }
@@ -196,7 +194,8 @@
                                 <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                                     <dt class="opacity-60">Resources</dt>
                                     <dd>
-                                        {selection.refs.map((ref) => ref.label).join(", ")}
+                                        {selection.refs.map((ref) => ref.label).join(", ") ||
+                                            "None selected"}
                                     </dd>
                                     <dt class="opacity-60">Autonomy</dt>
                                     <dd>{autonomyOption(autonomyLevel).name}</dd>
@@ -211,9 +210,7 @@
 
                     <footer class="flex items-center justify-between gap-2 p-4">
                         <span class="text-sm opacity-60">
-                            {#if step === 0 && selection.size === 0}
-                                Select at least one resource.
-                            {/if}
+                            {#if step === 0}Archive resources are optional.{/if}
                         </span>
                         <div class="flex gap-2">
                             {#if step > 0}

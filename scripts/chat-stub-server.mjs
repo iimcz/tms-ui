@@ -11,6 +11,7 @@
 
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 const PORT = Number(process.env.PORT ?? 5240);
 const CONTEXT_WINDOW = 32768;
@@ -38,6 +39,8 @@ const PARATEXTS = new Map([
 
 /** sessionId → { items: Map<key, { addedAt, name }>, turns: Map<turnId, Turn> } */
 const sessions = new Map();
+const documents = new Map();
+const deletedConversations = new Set();
 
 function guid(n) {
     return `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -184,11 +187,15 @@ function startTurn(request) {
             content: JSON.stringify({ matches: 2 }),
             isError: false
         });
+        const documentId = request.messages.at(-1)?.documents?.[0]?.documentId;
+        const document = documents.get(documentId);
         emit("source", {
             id: "1",
-            type: "resource",
+            type: document ? "document" : "resource",
             confidence: "high",
-            title: request.resources[0]?.label ?? "Resource",
+            title: document?.title ?? request.resources[0]?.label ?? "Resource",
+            documentId: document?.documentId,
+            origin: document?.origin,
             location: "page 4",
             snippet: "Two floppy disks."
         });
@@ -275,6 +282,31 @@ const server = createServer(async (req, res) => {
         }
         if (req.method === "GET" && area === "resources")
             return json(res, 200, resources(url.searchParams));
+        if (req.method === "GET" && area === "documents") {
+            const document = documents.get(sessionId);
+            if (!document) return notFound(res, "document_not_found", "Document not found.");
+            const { content, ...metadata } = document;
+            delete metadata.conversationId;
+            if (sub === "content") {
+                res.writeHead(200, { "Content-Type": metadata.mediaType });
+                return res.end(content);
+            }
+            return json(res, 200, metadata);
+        }
+        if (req.method === "DELETE" && area === "conversations") {
+            deletedConversations.add(sessionId);
+            for (const [id, session] of sessions) {
+                if (session.conversationId !== sessionId) continue;
+                for (const turn of session.turns.values()) turn.cancel();
+                sessions.delete(id);
+            }
+            if (url.searchParams.get("deleteUploads") === "true") {
+                for (const [id, document] of documents) {
+                    if (document.conversationId === sessionId) documents.delete(id);
+                }
+            }
+            return json(res, 202, {});
+        }
         if (req.method === "DELETE" && area === "stub" && sessionId === "sessions") {
             sessions.clear();
             return json(res, 204);
@@ -282,11 +314,29 @@ const server = createServer(async (req, res) => {
         if (area !== "sessions") return notFound(res, "not_found", "Unknown path.");
 
         if (req.method === "POST" && !sessionId) {
-            const { resources: refs } = JSON.parse((await readBody(req)).toString());
-            const session = { items: new Map(), turns: new Map() };
+            const { conversationId, resources: refs } = JSON.parse(
+                (await readBody(req)).toString()
+            );
+            if (deletedConversations.has(conversationId))
+                return notFound(res, "conversation_not_found", "Chat conversation not found.");
+            const session = {
+                conversationId,
+                items: new Map(),
+                turns: new Map(),
+                submissions: new Map()
+            };
             addItems(
                 session,
                 refs.map((ref) => ({ key: `${ref.kind}:${ref.id}`, name: ref.label }))
+            );
+            addItems(
+                session,
+                [...documents.values()]
+                    .filter((document) => document.conversationId === conversationId)
+                    .map((document) => ({
+                        key: document.documentId,
+                        name: document.originalFilename
+                    }))
             );
             const id = randomUUID();
             sessions.set(id, session);
@@ -299,6 +349,7 @@ const server = createServer(async (req, res) => {
         if (!sub) {
             if (req.method === "GET") return json(res, 200, { items: itemStatuses(session) });
             if (req.method === "DELETE") {
+                for (const turn of session.turns.values()) turn.cancel();
                 sessions.delete(sessionId);
                 return json(res, 204);
             }
@@ -315,14 +366,57 @@ const server = createServer(async (req, res) => {
             const body = (await readBody(req)).toString("latin1");
             const name = /filename="([^"]*)"/.exec(body)?.[1] ?? "document";
             const documentId = randomUUID();
+            if (deletedConversations.has(session.conversationId))
+                return notFound(res, "session_not_found", "The session does not exist.");
+            const mediaType =
+                /\r\nContent-Type: ([^\r\n]+)/i.exec(body)?.[1] ?? "application/octet-stream";
+            const content = Buffer.from(
+                body.slice(body.indexOf("\r\n\r\n") + 4, body.lastIndexOf("\r\n--")),
+                "latin1"
+            );
+            documents.set(documentId, {
+                documentId,
+                originalFilename: name,
+                title: `[User upload] ${name}`,
+                mediaType,
+                origin: "user_upload",
+                conversationId: session.conversationId,
+                status: "ready",
+                content
+            });
             addItems(session, [{ key: documentId, name }]);
             return json(res, 202, { documentId, status: "processing" });
         }
         if (sub === "turns") {
             if (req.method === "POST" && !turnId) {
                 const request = JSON.parse((await readBody(req)).toString());
+                if (!sessions.has(sessionId))
+                    return notFound(res, "session_not_found", "The session does not exist.");
+                const key = req.headers["idempotency-key"];
+                if (!key)
+                    return json(res, 400, {
+                        code: "invalid_idempotency_key",
+                        message: "Idempotency-Key is required."
+                    });
+                const existing = session.submissions.get(key);
+                if (existing) {
+                    if (!isDeepStrictEqual(existing.request, request))
+                        return json(res, 409, {
+                            code: "idempotency_conflict",
+                            message: "The key already has a different payload."
+                        });
+                    return json(res, 202, { turnId: existing.turnId });
+                }
+                if ([...session.turns.values()].some((active) => !active.ended))
+                    return json(res, 409, {
+                        code: "turn_in_progress",
+                        message: "A turn is already in progress."
+                    });
                 const turn = startTurn(request);
                 session.turns.set(turn.id, turn);
+                session.submissions.set(key, { turnId: turn.id, request });
+                if (request.messages.at(-1)?.text?.toLowerCase().includes("drop start"))
+                    return res.destroy();
                 return json(res, 202, { turnId: turn.id });
             }
             const turn = session.turns.get(turnId);

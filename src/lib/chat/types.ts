@@ -75,7 +75,7 @@ export interface DocumentAttachment {
     name: string;
     mimeType: string;
     size: number;
-    /** The original file. The client uploads it again if the server loses the chat session. */
+    /** Local original for attachments created before server-side document storage. */
     blobId: string;
     /** Server id; null until the upload completes. */
     documentId: string | null;
@@ -104,6 +104,7 @@ export interface Source {
     title: string;
     url?: string;
     documentId?: string;
+    origin?: "archive" | "user_upload";
     resourceKey?: string;
     location?: string;
     snippet?: string;
@@ -157,6 +158,9 @@ export interface AssistantMessage {
     lastEventSeq: number;
     autonomyLevel: AutonomyLevel;
     status: AssistantStatus;
+    /** Retained until the server acknowledges the idempotent submission. */
+    submission?: TurnRequest;
+    cancelRequested?: boolean;
     error?: string;
     createdAt: string;
 }
@@ -193,4 +197,14 @@ export interface TurnRequest {
     resources: ResourceRef[];
     documentIds: string[];
     messages: ChatMessage[];
+}
+
+export interface DocumentInfo {
+    documentId: string;
+    title: string;
+    originalFilename: string;
+    mediaType: string;
+    origin: "archive" | "user_upload";
+    status: ProcessingStatus;
+    error?: string;
 }

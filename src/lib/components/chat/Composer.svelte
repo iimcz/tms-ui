@@ -5,7 +5,7 @@
         deleteBlob,
         getBlob,
         isImage,
-        openBlob,
+        openAttachment,
         prepareImage,
         storeBlob,
         toStoredDocument,
@@ -122,8 +122,7 @@
                 blobId,
                 previewUrl: URL.createObjectURL(blob),
                 documentId: null,
-                state: "uploaded",
-                pinned: false
+                state: "uploaded"
             });
         } catch (e) {
             notice = `Cannot read the image "${file.name}": ${message(e)}`;
@@ -141,8 +140,7 @@
             size: file.size,
             blobId,
             documentId: null,
-            state: "uploading",
-            pinned: false
+            state: "uploading"
         });
         await upload(id, file);
     }
@@ -194,11 +192,6 @@
         }
     }
 
-    function togglePin(item: PendingAttachment) {
-        const index = attachments.findIndex((other) => other.id === item.id);
-        if (index >= 0) attachments[index] = { ...item, pinned: !item.pinned };
-    }
-
     function remove(item: PendingAttachment) {
         attachments = attachments.filter((other) => other.id !== item.id);
         discard(item);
@@ -216,8 +209,7 @@
         const input: SendInput = {
             text: draft.trim(),
             images: attachments.filter((item) => item.kind === "image").map(toStoredImage),
-            documents: documents.filter((item) => !item.pinned).map(toStoredDocument),
-            pinnedDocuments: documents.filter((item) => item.pinned).map(toStoredDocument),
+            documents: documents.map(toStoredDocument),
             resources: refs.filter((item) => !item.pinned).map((item) => item.ref),
             pinnedResources: refs.filter((item) => item.pinned).map((item) => item.ref)
         };
@@ -320,9 +312,7 @@
                             uploading={item.state === "uploading"}
                             status={status?.status}
                             error={item.error ?? status?.error}
-                            pinned={item.pinned}
-                            onpin={item.kind === "document" ? () => togglePin(item) : undefined}
-                            onopen={() => openBlob(item.blobId, item.name)}
+                            onopen={() => openAttachment(item)}
                             onremove={() => remove(item)}
                         />
                         {#if item.state === "failed"}
@@ -360,7 +350,7 @@
             </button>
             <textarea
                 class="[field-sizing:content] max-h-48 min-h-10 flex-1 resize-none border-0 bg-transparent px-2 py-2 focus:ring-0"
-                placeholder="Ask about the selected resources"
+                placeholder="Ask about shared documents"
                 aria-label="Message"
                 rows="1"
                 bind:value={draft}
@@ -394,9 +384,10 @@
             <span class="text-error-500 opacity-100" role="alert">{notice}</span>
         {:else if uploading}
             Uploading. Send is available when the upload is complete.
-        {:else}
-            Enter sends. Shift+Enter adds a new line. Drop or paste files to attach them.
         {/if}
+    </p>
+    <p class="mx-auto mt-1 max-w-3xl px-2 text-xs opacity-60">
+        Researchers and Administrators can search uploaded documents in chat and MCP.
     </p>
 </form>
 

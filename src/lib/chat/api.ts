@@ -1,9 +1,10 @@
-import { api, apiStream } from "$lib/api";
+import { api, apiBlob, apiStream } from "$lib/api";
 import { CHAT_MOCK } from "$lib/config";
 import { mockChatApi } from "./mock";
 import { parseSse } from "./sse";
 import type {
     ChatEvent,
+    DocumentInfo,
     ItemStatus,
     ModelInfo,
     ResourceKind,
@@ -19,8 +20,16 @@ export interface ChatApi {
     /** Top-level nodes (Works). With a search text, matches of any kind, with their path. */
     searchResources(search: string, signal?: AbortSignal): Promise<ResourceNode[]>;
     children(kind: ResourceKind, id: string, signal?: AbortSignal): Promise<ResourceNode[]>;
-    createSession(resources: ResourceRef[]): Promise<{ sessionId: string; items: ItemStatus[] }>;
+    createSession(
+        conversationId: string,
+        resources: ResourceRef[]
+    ): Promise<{ sessionId: string; items: ItemStatus[] }>;
     deleteSession(sessionId: string): Promise<void>;
+    deleteConversation(
+        conversationId: string,
+        deleteUploads: boolean,
+        sessionId: string | null
+    ): Promise<void>;
     /** Adds resources to a session after creation (§2.8). Pre-processing starts at once. */
     addResources(sessionId: string, resources: ResourceRef[]): Promise<{ items: ItemStatus[] }>;
     /** Pre-processing state of the resources and documents of a session (§2.4). */
@@ -32,7 +41,12 @@ export interface ChatApi {
         name: string
     ): Promise<{ documentId: string; status: ItemStatus["status"] }>;
     /** Starts a turn as a server job (§2.12). The events come from `turnEvents`. */
-    startTurn(sessionId: string, request: TurnRequest): Promise<{ turnId: string }>;
+    startTurn(
+        sessionId: string,
+        idempotencyKey: string,
+        request: TurnRequest,
+        signal?: AbortSignal
+    ): Promise<{ turnId: string }>;
     /** Replays the events after `after`, then streams live events until the turn ends. */
     turnEvents(
         sessionId: string,
@@ -59,14 +73,22 @@ const httpChatApi: ChatApi = {
         const query = `?parentKind=${encodeURIComponent(kind)}&parentId=${encodeURIComponent(id)}`;
         return api<ResourceNode[]>(`/api/chat/resources${query}`, { signal });
     },
-    createSession(resources) {
+    createSession(conversationId, resources) {
         return api("/api/chat/sessions", {
             method: "POST",
-            body: JSON.stringify({ resources })
+            body: JSON.stringify({ conversationId, resources })
         });
     },
     deleteSession(sessionId) {
         return api(sessionPath(sessionId), { method: "DELETE" });
+    },
+    async deleteConversation(conversationId, deleteUploads) {
+        await api(
+            `/api/chat/conversations/${encodeURIComponent(conversationId)}?deleteUploads=${deleteUploads}`,
+            {
+                method: "DELETE"
+            }
+        );
     },
     addResources(sessionId, resources) {
         return api(`${sessionPath(sessionId)}/resources`, {
@@ -82,9 +104,11 @@ const httpChatApi: ChatApi = {
         body.append("file", file, name);
         return api(`${sessionPath(sessionId)}/documents`, { method: "POST", body });
     },
-    startTurn(sessionId, request) {
+    startTurn(sessionId, idempotencyKey, request, signal) {
         return api(`${sessionPath(sessionId)}/turns`, {
             method: "POST",
+            headers: { "Idempotency-Key": idempotencyKey },
+            signal,
             body: JSON.stringify(request)
         });
     },
@@ -113,3 +137,13 @@ const httpChatApi: ChatApi = {
 };
 
 export const chatApi: ChatApi = CHAT_MOCK ? mockChatApi : httpChatApi;
+
+function documentPath(documentId: string): string {
+    return `/api/chat/documents/${encodeURIComponent(documentId)}`;
+}
+
+export const getDocument = (documentId: string, signal: AbortSignal) =>
+    api<DocumentInfo>(documentPath(documentId), { signal });
+
+export const getDocumentContent = (documentId: string, signal: AbortSignal) =>
+    apiBlob(`${documentPath(documentId)}/content`, { signal });

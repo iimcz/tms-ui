@@ -1,8 +1,8 @@
 # TMS Assistant (AI chat) — Feature Plan
 
 Date: 2026-11-04
-Scope: `tms-ui` only. The backend contract in §4 is a proposal. The UI uses a mock until
-the backend exists.
+Scope: `tms-ui` only. See `../tms-backend/CHAT_MCP_PLAN.md` for changes to the original
+backend contract in §4.
 
 ## Terms
 
@@ -725,16 +725,17 @@ Other changes:
   cannot send a POST body or an `Authorization` header.
 - `doFetch()` sets `Content-Type: application/json` for every body. Skip this for `FormData`,
   so the browser sets the multipart boundary.
-- `.env` / `.env.example`: add `PUBLIC_CHAT_MOCK=true` to select the mock client.
+- `.env` / `.env.example`: `PUBLIC_CHAT_MOCK=false` uses the backend. Set it to `true`
+  to select the in-browser mock for development.
 - New dependencies: `marked`, `dompurify`, `@tailwindcss/typography`, `idb` (small typed
   IndexedDB wrapper).
 - `auth.svelte.ts`: expose the `sub` claim for the per-user database name.
 
 ## 6. Implementation phases
 
-Status (2026-11-04): all nine phases are implemented in tms-ui. tms-backend does not have
-the `/api/chat` endpoints yet. Until then, use the in-browser mock (`PUBLIC_CHAT_MOCK=true`)
-or the stub server (phase 9).
+All nine phases are implemented in `tms-ui`. The HTTP client uses `/api/chat` on
+`tms-backend` by default. Development can also use the in-browser mock
+(`PUBLIC_CHAT_MOCK=true`) or the HTTP stub server (phase 9).
 
 1. **Base**: Researcher access (§2.14), types, IndexedDB, conversation store, tab sync
    (§2.15), routes, sidebar item, conversation list with rename and delete.

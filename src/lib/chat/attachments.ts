@@ -1,11 +1,12 @@
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
+import { CHAT_MOCK } from "$lib/config";
 import { conversations } from "./conversations.svelte";
 import { newId } from "./ids";
 import { loadMessages } from "./messages";
 import type { DocumentAttachment, ImageAttachment, ModelInfo } from "./types";
 
-// Images and documents in the composer (CHAT_PLAN.md §2.4, §2.9). The original files go to
-// the IndexedDB "blobs" store: the UI shows them again later, and phase 8 uploads documents
-// again when the server loses a session.
+// IndexedDB retains images and originals for local attachments.
 
 /** Longest side of a stored image. Larger images cost more tokens and storage. */
 const MAX_IMAGE_SIDE = 1536;
@@ -26,8 +27,6 @@ export interface PendingAttachment {
     documentId: string | null;
     state: "uploading" | "uploaded" | "failed";
     error?: string;
-    /** Documents only: true sends it with all later turns (CHAT_PLAN.md §2.8). */
-    pinned: boolean;
 }
 
 export function isImage(file: File): boolean {
@@ -119,18 +118,30 @@ export async function openBlob(blobId: string, name: string): Promise<void> {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Finds a sent document by its server id, for a document source (§2.11). */
+export function openAttachment(attachment: {
+    documentId: string | null;
+    blobId: string;
+    name: string;
+}) {
+    return attachment.documentId && !CHAT_MOCK
+        ? goto(resolve(`/chat/documents/${encodeURIComponent(attachment.documentId)}`))
+        : openBlob(attachment.blobId, attachment.name);
+}
+
+/** Finds a local attachment for a simulated or legacy citation. */
 export async function findDocument(
     conversationId: string,
     documentId: string
 ): Promise<DocumentAttachment | undefined> {
     const pinned = conversations
         .get(conversationId)
-        ?.pinnedDocuments.find((document) => document.documentId === documentId);
+        ?.pinnedDocuments.find((document) => (document.documentId ?? document.id) === documentId);
     if (pinned) return pinned;
     for (const message of await loadMessages(conversations.db, conversationId)) {
         if (message.role !== "user") continue;
-        const found = message.documents.find((document) => document.documentId === documentId);
+        const found = message.documents.find(
+            (document) => (document.documentId ?? document.id) === documentId
+        );
         if (found) return found;
     }
     return undefined;

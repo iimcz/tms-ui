@@ -5,7 +5,6 @@ import {
     resourceKey,
     type AutonomyLevel,
     type Conversation,
-    type DocumentAttachment,
     type ResourceRef,
     type Usage
 } from "./types";
@@ -121,17 +120,6 @@ class ConversationStore {
         await this.#put({ ...conversation, sessionId });
     }
 
-    /** Stores a new session after a recovery, with the new ids of the pinned documents (§2.5). */
-    async replaceSession(
-        id: string,
-        sessionId: string,
-        pinnedDocuments: DocumentAttachment[]
-    ): Promise<void> {
-        const conversation = this.get(id);
-        if (!conversation) return;
-        await this.#put({ ...conversation, sessionId, pinnedDocuments });
-    }
-
     /** The level applies from the next turn (CHAT_PLAN.md §2.10). */
     async setAutonomyLevel(id: string, autonomyLevel: AutonomyLevel): Promise<void> {
         const conversation = this.get(id);
@@ -139,14 +127,10 @@ class ConversationStore {
         await this.#put({ ...conversation, autonomyLevel });
     }
 
-    /** Pins resources and documents to the conversation scope (§2.8). Skips duplicates. */
-    async pin(
-        id: string,
-        resources: ResourceRef[],
-        documents: DocumentAttachment[]
-    ): Promise<void> {
+    /** Pins resources to the conversation scope. */
+    async pin(id: string, resources: ResourceRef[]): Promise<void> {
         const conversation = this.get(id);
-        if (!conversation || (resources.length === 0 && documents.length === 0)) return;
+        if (!conversation || resources.length === 0) return;
         const known = new Set(
             [...conversation.resources, ...conversation.pinnedResources].map(resourceKey)
         );
@@ -155,8 +139,7 @@ class ConversationStore {
             pinnedResources: [
                 ...conversation.pinnedResources,
                 ...$state.snapshot(resources).filter((ref) => !known.has(resourceKey(ref)))
-            ],
-            pinnedDocuments: [...conversation.pinnedDocuments, ...$state.snapshot(documents)]
+            ]
         });
     }
 
@@ -205,14 +188,14 @@ class ConversationStore {
         this.#messagesListeners.forEach((listener) => listener(conversationId));
     }
 
-    async remove(id: string): Promise<void> {
-        const sessionId = this.get(id)?.sessionId;
+    async remove(id: string, deleteUploads: boolean): Promise<void> {
+        const conversation = this.get(id);
+        if (!conversation) return;
+        await chatApi.deleteConversation(id, deleteUploads, conversation.sessionId);
         await deleteConversation(this.#requireDb(), id);
         this.list = this.list.filter((conversation) => conversation.id !== id);
         this.#post({ type: "conversation", id });
-        // The server frees the pre-processed data. The server also deletes idle sessions,
-        // so a failure here is not an error for the user.
-        if (sessionId) chatApi.deleteSession(sessionId).catch(() => {});
+        this.notifyMessagesChanged(id);
     }
 
     async #put(conversation: Conversation): Promise<void> {

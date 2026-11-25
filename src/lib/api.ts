@@ -128,6 +128,12 @@ export async function apiStream(
     return response.body;
 }
 
+export async function apiBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+    const response = await fetchWithRefresh(path, init);
+    if (!response.ok) throw await ApiError.fromResponse(response);
+    return response.blob();
+}
+
 async function fetchWithRefresh(path: string, init: RequestInit): Promise<Response> {
     const response = await doFetch(path, init);
 

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { Popover, Portal } from "@skeletonlabs/skeleton-svelte";
-    import { openBlob } from "$lib/chat/attachments";
+    import { openAttachment } from "$lib/chat/attachments";
     import { processing } from "$lib/chat/processing.svelte";
     import { resourceKey, type DocumentAttachment, type ResourceRef } from "$lib/chat/types";
     import AttachmentChip from "./AttachmentChip.svelte";
@@ -125,7 +125,7 @@
                                         name={document.name}
                                         status={status?.status}
                                         error={status?.error}
-                                        onopen={() => openBlob(document.blobId, document.name)}
+                                        onopen={() => openAttachment(document)}
                                         onremove={() => onunpindocument(document.id)}
                                     />
                                 {/each}

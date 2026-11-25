@@ -226,7 +226,7 @@ export const mockChatApi: ChatApi = {
         return [];
     },
 
-    async createSession(resources) {
+    async createSession(_conversationId, resources) {
         await delay(300);
         const sessionId = newId();
         // Resources take 5 to 15 seconds, so the chat starts before they are ready.
@@ -245,6 +245,10 @@ export const mockChatApi: ChatApi = {
     async deleteSession(sessionId) {
         await delay(100);
         deleteMockSession(sessionId);
+    },
+
+    async deleteConversation(_conversationId, _deleteUploads, sessionId) {
+        if (sessionId) deleteMockSession(sessionId);
     },
 
     async addResources(sessionId, resources) {
@@ -276,12 +280,10 @@ export const mockChatApi: ChatApi = {
         return { documentId, status: "processing" as const };
     },
 
-    async startTurn(sessionId, request) {
+    async startTurn(sessionId, key, request) {
         await delay(200);
         requireMockSession(sessionId);
-        const turnId = newId();
-        startMockTurn(turnId, request);
-        return { turnId };
+        return { turnId: startMockTurn(newId(), sessionId, key, request) };
     },
 
     turnEvents(_sessionId, turnId, after, signal) {

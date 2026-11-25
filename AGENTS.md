@@ -40,7 +40,8 @@ fix everything they report.** A commit must not be created while any of the thre
 - `src/lib/config.ts` — `API_BASE` from `PUBLIC_API_URL`
 - `src/lib/chat` — Assistant data layer: types, IndexedDB (`idb`), conversation store with
   tab sync, `/api/chat` client (`api.ts`), resource selection model. Design and phases:
-  `CHAT_PLAN.md`. `PUBLIC_CHAT_MOCK=true` swaps the API for an in-browser mock (`mock.ts`).
+  `CHAT_PLAN.md`. The Assistant uses the backend by default. Set `PUBLIC_CHAT_MOCK=true`
+  to use the in-browser mock (`mock.ts`).
   Mock prompts with "slow", "queue", "error", "not ready" or "drop" play those scripts
   (`mock-turns.ts`). Mock turns survive a reload: their timeline is in localStorage.
   Mock pre-processing takes some seconds; a file or resource with "fail" in its name fails

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { openBlob } from "$lib/chat/attachments";
+    import { openAttachment } from "$lib/chat/attachments";
     import { autonomyOption } from "$lib/chat/autonomy";
     import { processing } from "$lib/chat/processing.svelte";
     import { copyText } from "$lib/chat/clipboard";
@@ -83,7 +83,7 @@
                         name={document.name}
                         status={status?.status}
                         error={status?.error}
-                        onopen={() => openBlob(document.blobId, document.name)}
+                        onopen={() => openAttachment(document)}
                     />
                 {/each}
             </div>

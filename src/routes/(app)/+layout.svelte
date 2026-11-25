@@ -14,6 +14,7 @@
     import UsersIcon from "@lucide/svelte/icons/users";
     import MonitorIcon from "@lucide/svelte/icons/monitor";
     import LogOutIcon from "@lucide/svelte/icons/log-out";
+    import FileTextIcon from "@lucide/svelte/icons/file-text";
 
     let { children } = $props();
 
@@ -25,7 +26,13 @@
             roles: [Roles.Administrator, Roles.Researcher]
         },
         { href: "/users", label: "Users", icon: UsersIcon, roles: [Roles.Administrator] },
-        { href: "/pcs", label: "Remote PCs", icon: MonitorIcon, roles: [Roles.Administrator] }
+        { href: "/pcs", label: "Remote PCs", icon: MonitorIcon, roles: [Roles.Administrator] },
+        {
+            href: "/uploads",
+            label: "Shared uploads",
+            icon: FileTextIcon,
+            roles: [Roles.Administrator]
+        }
     ] as const;
 
     const navItems = $derived(
@@ -73,6 +80,7 @@
                     TMS
                 </span>
                 <div class="flex items-center gap-2">
+                    <a class="btn hover:preset-tonal" href={resolve("/account")}>Account</a>
                     <ThemeSwitcher />
                     <button class="btn hover:preset-tonal" onclick={logout}>
                         <LogOutIcon class="size-5" />

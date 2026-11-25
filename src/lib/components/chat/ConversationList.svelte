@@ -2,7 +2,7 @@
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
-    import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
+    import { Dialog, Menu, Portal } from "@skeletonlabs/skeleton-svelte";
     import { conversations, TITLE_MAX_LENGTH } from "$lib/chat/conversations.svelte";
     import { turns } from "$lib/chat/turns.svelte";
     import type { Conversation } from "$lib/chat/types";
@@ -17,6 +17,10 @@
     let renamingId = $state<string | null>(null);
     let renameValue = $state("");
     let error = $state("");
+    let toDelete = $state<Conversation | null>(null);
+    let deleteUploads = $state(false);
+    let deleting = $state(false);
+    let deleteError = $state("");
 
     const activeId = $derived(page.params.id ?? null);
 
@@ -78,21 +82,29 @@
         if (event.key === "Escape") renamingId = null;
     }
 
-    async function remove(conversation: Conversation) {
-        if (!confirm(`Delete "${conversation.title}"? The messages and files are deleted too.`))
-            return;
-        error = "";
+    async function remove() {
+        const conversation = toDelete;
+        if (!conversation || deleting) return;
+        deleting = true;
+        deleteError = "";
         try {
-            await conversations.remove(conversation.id);
+            await conversations.remove(conversation.id, deleteUploads);
+            toDelete = null;
             if (activeId === conversation.id) await goto(resolve("/chat"));
         } catch (e) {
-            error = message(e);
+            deleteError = message(e);
+        } finally {
+            deleting = false;
         }
     }
 
     function onAction(conversation: Conversation, value: string) {
         if (value === "rename") startRename(conversation);
-        if (value === "delete") remove(conversation);
+        if (value === "delete") {
+            deleteUploads = false;
+            deleteError = "";
+            toDelete = conversation;
+        }
     }
 
     function focus(node: HTMLInputElement) {
@@ -196,3 +208,53 @@
         {/each}
     </nav>
 </div>
+
+<Dialog
+    open={toDelete !== null}
+    onOpenChange={(details) => {
+        if (!details.open && !deleting) toDelete = null;
+    }}
+>
+    <Portal>
+        <Dialog.Backdrop class="fixed inset-0 z-50 bg-surface-50-950/50 backdrop-blur-sm" />
+        <Dialog.Positioner class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <Dialog.Content
+                class="w-full max-w-lg space-y-4 card preset-filled-surface-100-900 p-5 shadow-xl"
+            >
+                <Dialog.Title class="text-lg font-semibold">Delete chat</Dialog.Title>
+                <Dialog.Description>Delete “{toDelete?.title}” and its messages.</Dialog.Description
+                >
+                <label class="flex items-start gap-2">
+                    <input
+                        class="mt-1 checkbox"
+                        type="checkbox"
+                        bind:checked={deleteUploads}
+                        disabled={deleting}
+                    />
+                    <span>Also delete all files uploaded with this chat</span>
+                </label>
+                <p class="text-sm opacity-70">
+                    If you delete the files, other users will lose access and existing citations
+                    will stop opening.
+                </p>
+                {#if deleteError}
+                    <p class="text-error-500" role="alert">{deleteError}</p>
+                {/if}
+                <div class="flex justify-end gap-2">
+                    <button
+                        class="btn preset-tonal"
+                        disabled={deleting}
+                        onclick={() => (toDelete = null)}>Cancel</button
+                    >
+                    <button
+                        class="btn preset-filled-error-500"
+                        disabled={deleting}
+                        onclick={remove}
+                    >
+                        {deleting ? "Deleting…" : "Delete chat"}
+                    </button>
+                </div>
+            </Dialog.Content>
+        </Dialog.Positioner>
+    </Portal>
+</Dialog>

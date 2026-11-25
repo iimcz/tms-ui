@@ -5,7 +5,7 @@ import { conversations } from "./conversations.svelte";
 import { newId } from "./ids";
 import { applyEvent, historyForModel, loadMessages } from "./messages";
 import { notifyTurnFinished, scheduleNotificationPermission } from "./notifications";
-import { withSession } from "./session";
+import { isSessionNotFound, recoverSession, withSession } from "./session";
 import { blobToDataUrl, getBlob } from "./attachments";
 import type {
     AssistantMessage,
@@ -13,6 +13,7 @@ import type {
     DocumentAttachment,
     ImageAttachment,
     ResourceRef,
+    TurnRequest,
     UserMessage
 } from "./types";
 
@@ -24,7 +25,6 @@ export interface SendInput {
     documents: DocumentAttachment[];
     resources: ResourceRef[];
     /** Conversation scope: go with all later turns. */
-    pinnedDocuments: DocumentAttachment[];
     pinnedResources: ResourceRef[];
 }
 
@@ -102,7 +102,7 @@ class TurnService {
 
     async send(conversationId: string, input: SendInput): Promise<void> {
         if (this.isRunning(conversationId)) return;
-        await conversations.pin(conversationId, input.pinnedResources, input.pinnedDocuments);
+        await conversations.pin(conversationId, input.pinnedResources);
         const message: UserMessage = {
             id: newId(),
             conversationId,
@@ -131,12 +131,16 @@ class TurnService {
         const message =
             this.live.get(conversationId) ??
             (await loadMessages(conversations.db, conversationId)).filter(isLive).at(-1);
+        if (!message) return;
+        const tx = conversations.db.transaction("messages", "readwrite");
+        const stored = await tx.store.get(message.id);
+        if (isLive(stored) && stored.submission && !stored.turnId)
+            await tx.store.put({ ...stored, cancelRequested: true });
+        await tx.done;
+
         const sessionId = conversations.get(conversationId)?.sessionId;
-        if (message?.turnId && sessionId) {
-            // The server ends the turn with a `cancelled` event for the following tab.
-            await chatApi.cancelTurn(sessionId, message.turnId).catch(() => {});
-        }
-        this.#active.get(conversationId)?.controller.abort();
+        if (isLive(stored) && stored.turnId && sessionId)
+            await chatApi.cancelTurn(sessionId, stored.turnId);
     }
 
     async #start(conversationId: string): Promise<void> {
@@ -144,7 +148,15 @@ class TurnService {
         if (!conversation) return;
         const history = historyForModel(await loadMessages(conversations.db, conversationId));
 
-        let message: AssistantMessage = {
+        const submission: TurnRequest = {
+            autonomyLevel: conversation.autonomyLevel,
+            resources: [...conversation.resources, ...conversation.pinnedResources],
+            documentIds: conversation.pinnedDocuments.flatMap((document) =>
+                document.documentId ? [document.documentId] : []
+            ),
+            messages: await withImageData(history)
+        };
+        const message: AssistantMessage = {
             id: newId(),
             conversationId,
             role: "assistant",
@@ -154,43 +166,23 @@ class TurnService {
             lastEventSeq: 0,
             autonomyLevel: conversation.autonomyLevel,
             status: "queued",
+            submission,
             createdAt: after(history.at(-1)?.createdAt)
         };
         this.running.add(conversationId);
         this.live.set(conversationId, message);
         await this.#save(message);
 
-        try {
-            // Build the request inside the action: after a session recovery (§2.5) the
-            // documents have new ids.
-            const { turnId } = await withSession(conversationId, async (sessionId) => {
-                const current = conversations.get(conversationId) ?? conversation;
-                const messages = historyForModel(
-                    await loadMessages(conversations.db, conversationId)
-                );
-                return chatApi.startTurn(sessionId, {
-                    autonomyLevel: current.autonomyLevel,
-                    resources: [...current.resources, ...current.pinnedResources],
-                    documentIds: current.pinnedDocuments.flatMap((document) =>
-                        document.documentId ? [document.documentId] : []
-                    ),
-                    messages: await withImageData(messages)
-                });
-            });
-            message = { ...message, turnId };
-            await this.#save(message);
-        } catch (e) {
-            message = { ...message, status: "error", error: errorText(e) };
-            await this.#save(message);
-            this.live.delete(conversationId);
-            this.running.delete(conversationId);
-            return;
-        }
         await this.#follow(conversationId, message.id);
     }
 
     /** Called when the messages of a conversation change, in this tab or another tab. */
     async #check(conversationId: string): Promise<void> {
+        if (!conversations.get(conversationId)) {
+            this.#active.get(conversationId)?.controller.abort();
+            this.running.delete(conversationId);
+            return;
+        }
         const live = (await loadMessages(conversations.db, conversationId)).filter(isLive);
         if (live.length === 0 && !this.live.has(conversationId)) {
             this.running.delete(conversationId);
@@ -224,18 +216,8 @@ class TurnService {
         let message = await conversations.db.get("messages", messageId);
         if (!isLive(message) || this.#active.has(conversationId)) return;
 
-        const sessionId = conversations.get(conversationId)?.sessionId;
-        const turnId = message.turnId;
-        if (!sessionId || !turnId) {
-            // The tab closed before the server accepted the turn.
-            await this.#save({
-                ...message,
-                status: "error",
-                error: "The answer did not start. Try again."
-            });
-            return;
-        }
-
+        let sessionId = conversations.get(conversationId)?.sessionId;
+        let turnId = message.turnId;
         const active: ActiveTurn = { controller: new AbortController(), persistTimer: null };
         const signal = active.controller.signal;
         this.#active.set(conversationId, active);
@@ -244,7 +226,41 @@ class TurnService {
 
         let attempt = 0;
         try {
-            while (isLive(message) && !signal.aborted) {
+            if (!turnId) {
+                const submission = message.submission;
+                if (!submission) {
+                    message = { ...message, status: "error", error: "The answer did not start." };
+                } else {
+                    const submitted = await this.#submit(
+                        conversationId,
+                        messageId,
+                        submission,
+                        signal
+                    );
+                    sessionId = submitted.sessionId;
+                    turnId = submitted.turnId;
+                    message = {
+                        ...message,
+                        turnId,
+                        submission: undefined
+                    };
+                    await this.#save(message);
+                    this.live.set(conversationId, message);
+                }
+            }
+            if (sessionId && turnId) {
+                const latest = await conversations.db.get("messages", messageId);
+                if (latest?.role === "assistant" && latest.cancelRequested)
+                    await chatApi.cancelTurn(sessionId, turnId);
+            }
+            if (turnId && !sessionId) {
+                message = {
+                    ...message,
+                    status: "lost",
+                    error: "The server no longer has this answer."
+                };
+            }
+            while (sessionId && turnId && isLive(message) && !signal.aborted) {
                 try {
                     for await (const event of chatApi.turnEvents(
                         sessionId,
@@ -292,6 +308,8 @@ class TurnService {
             if (signal.aborted && isLive(message) && !this.#detached) {
                 message = { ...message, status: "stopped" };
             }
+        } catch (e) {
+            if (!this.#detached) message = { ...message, status: "error", error: errorText(e) };
         } finally {
             if (active.persistTimer) clearTimeout(active.persistTimer);
             this.#active.delete(conversationId);
@@ -305,6 +323,43 @@ class TurnService {
             this.live.delete(conversationId);
         }
         notifyTurnFinished(message);
+    }
+
+    async #submit(conversationId: string, key: string, request: TurnRequest, signal: AbortSignal) {
+        let attempt = 0;
+        while (!signal.aborted) {
+            try {
+                const started = await withSession(conversationId, async (sessionId) => {
+                    try {
+                        return {
+                            sessionId,
+                            ...(await chatApi.startTurn(sessionId, key, request, signal))
+                        };
+                    } catch (e) {
+                        if (!(e instanceof ApiError) || e.code !== "session_turn_capacity") throw e;
+                        await chatApi.deleteSession(sessionId).catch((cause) => {
+                            if (!isSessionNotFound(cause)) throw cause;
+                        });
+                        const replacement = await recoverSession(conversationId, sessionId);
+                        return {
+                            sessionId: replacement,
+                            ...(await chatApi.startTurn(replacement, key, request, signal))
+                        };
+                    }
+                });
+                this.reconnecting.delete(conversationId);
+                return started;
+            } catch (e) {
+                const retry = e instanceof TypeError || (e instanceof ApiError && e.status >= 500);
+                if (!retry || signal.aborted) throw e;
+                this.reconnecting.add(conversationId);
+                await sleep(
+                    RECONNECT_DELAYS_MS[Math.min(attempt++, RECONNECT_DELAYS_MS.length - 1)],
+                    signal
+                );
+            }
+        }
+        throw signal.reason;
     }
 
     /** Shows the change at once. Writes it within PERSIST_INTERVAL_MS. */
@@ -324,13 +379,22 @@ class TurnService {
      * without Web Locks, two tabs can follow the same turn (§2.15).
      */
     async #save(message: ChatMessage): Promise<void> {
-        const tx = conversations.db.transaction("messages", "readwrite");
-        const stored = await tx.store.get(message.id);
+        const tx = conversations.db.transaction(["conversations", "messages"], "readwrite");
+        const store = tx.objectStore("messages");
+        const conversation = await tx.objectStore("conversations").get(message.conversationId);
+        const stored = await store.get(message.id);
         const older =
             stored?.role === "assistant" &&
             message.role === "assistant" &&
             stored.lastEventSeq > message.lastEventSeq;
-        if (!older) await tx.store.put(message);
+        if (conversation && !older) {
+            const cancellationPending = stored?.role === "assistant" && stored.cancelRequested;
+            await store.put(
+                message.role === "assistant" && cancellationPending
+                    ? { ...message, cancelRequested: true }
+                    : message
+            );
+        }
         await tx.done;
         conversations.notifyMessagesChanged(message.conversationId);
     }
@@ -364,15 +428,14 @@ function after(previous: string | undefined): string {
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
     return new Promise((resolve) => {
-        const timer = setTimeout(resolve, ms);
-        signal.addEventListener(
-            "abort",
-            () => {
-                clearTimeout(timer);
-                resolve();
-            },
-            { once: true }
-        );
+        if (signal.aborted) return resolve();
+        const timer = setTimeout(finish, ms);
+        signal.addEventListener("abort", finish, { once: true });
+        function finish() {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", finish);
+            resolve();
+        }
     });
 }
 

@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { goto } from "$app/navigation";
+    import { resolve } from "$app/paths";
+    import { CHAT_MOCK } from "$lib/config";
     import { findDocument, openBlob } from "$lib/chat/attachments";
     import { CONFIDENCE_PRESETS } from "$lib/chat/autonomy";
     import { safeUrl } from "$lib/chat/markdown";
@@ -28,8 +31,10 @@
         error = "";
         try {
             const document = await findDocument(conversationId, documentId);
-            if (!document) throw new Error("This file is not stored in this browser.");
-            await openBlob(document.blobId, document.name);
+            if (document && (CHAT_MOCK || !document.documentId))
+                await openBlob(document.blobId, document.name);
+            else if (CHAT_MOCK) throw new Error("This file is not stored in this browser.");
+            else await goto(resolve(`/chat/documents/${encodeURIComponent(documentId)}`));
         } catch (e) {
             error = e instanceof Error ? e.message : String(e);
         }
@@ -75,20 +80,35 @@
                             <!-- eslint-enable svelte/no-navigation-without-resolve -->
                         {:else if source.type === "document" && source.documentId}
                             {@const documentId = source.documentId}
-                            <button
-                                type="button"
-                                class="text-left text-primary-500 hover:underline"
-                                onclick={() => openDocument(documentId)}>{source.title}</button
-                            >
+                            {#if CHAT_MOCK || !source.origin}
+                                <button
+                                    type="button"
+                                    class="text-left text-primary-500 hover:underline"
+                                    onclick={() => openDocument(documentId)}>{source.title}</button
+                                >
+                            {:else}
+                                <a
+                                    class="text-primary-500 hover:underline"
+                                    href={resolve(
+                                        `/chat/documents/${encodeURIComponent(documentId)}`
+                                    )}>{source.title}</a
+                                >
+                            {/if}
                         {:else}
                             <span>{source.title}</span>
                         {/if}
                         {#if source.location}
                             <span class="text-xs opacity-60">{source.location}</span>
                         {/if}
-                        <span class="badge text-xs {CONFIDENCE_PRESETS[source.confidence]}">
-                            {confidenceText[source.confidence]} confidence
-                        </span>
+                        {#if source.origin === "user_upload"}
+                            <span class="badge preset-tonal-warning text-xs"
+                                >User upload · unverified</span
+                            >
+                        {:else}
+                            <span class="badge text-xs {CONFIDENCE_PRESETS[source.confidence]}">
+                                {confidenceText[source.confidence]} confidence
+                            </span>
+                        {/if}
                     </div>
                     {#if source.snippet}
                         <details class="mt-1">

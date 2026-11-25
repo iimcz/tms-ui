@@ -29,6 +29,8 @@ const dropped = new Set<string>();
 interface StoredTurn {
     request: TurnRequest;
     startedAt: number;
+    sessionId?: string;
+    key?: string;
     cancelledAt?: number;
 }
 
@@ -57,7 +59,12 @@ function writeTurns(turns: Record<string, StoredTurn>) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(turns));
 }
 
-export function startMockTurn(turnId: string, request: TurnRequest): void {
+export function startMockTurn(
+    turnId: string,
+    sessionId: string,
+    key: string,
+    request: TurnRequest
+): string {
     // Image data is large, and localStorage holds about 5 MB. The script needs no image data.
     const messages = request.messages.map((message) =>
         message.role === "user"
@@ -67,10 +74,32 @@ export function startMockTurn(turnId: string, request: TurnRequest): void {
               }
             : message
     );
+    const payload = { ...request, messages };
+    const turns = readTurns();
+    const existing = Object.entries(turns).find(
+        ([, turn]) => turn.sessionId === sessionId && turn.key === key
+    );
+    if (existing) {
+        if (JSON.stringify(existing[1].request) !== JSON.stringify(payload))
+            throw new ApiError(
+                "The key already has a different payload.",
+                409,
+                "idempotency_conflict"
+            );
+        return existing[0];
+    }
+    for (const [id, turn] of Object.entries(turns)) {
+        if (
+            turn.sessionId === sessionId &&
+            !eventsSoFar(turn, buildSchedule(id, turn.request)).ended
+        )
+            throw new ApiError("A turn is already in progress.", 409, "turn_in_progress");
+    }
     writeTurns({
-        ...readTurns(),
-        [turnId]: { request: { ...request, messages }, startedAt: Date.now() }
+        ...turns,
+        [turnId]: { request: payload, sessionId, key, startedAt: Date.now() }
     });
+    return turnId;
 }
 
 export function cancelMockTurn(turnId: string): void {
