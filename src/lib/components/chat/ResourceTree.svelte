@@ -18,7 +18,7 @@
     let rootsLoading = $state(true);
     let rootsError = $state("");
 
-    /** Expanded nodes, by tree position (a Paratext can show in more than one place). */
+    /** Expanded nodes, by tree position. The archive can link a record from several branches. */
     const expanded = new SvelteSet<string>();
     const loading = new SvelteSet<string>();
     const errors = new SvelteMap<string, string>();
@@ -92,56 +92,59 @@
             {@const id = positionId(node, ancestors)}
             {@const isExpanded = expanded.has(id)}
             {@const children = selection.getChildren(node)}
+            {@const selectable = node.selectable !== false}
             <li
                 role="treeitem"
                 aria-expanded={node.hasChildren ? isExpanded : undefined}
                 aria-selected={false}
-                aria-checked={selection.isIndeterminate(node) ? "mixed" : selection.isChecked(node)}
+                aria-checked={selectable
+                    ? selection.isIndeterminate(node)
+                        ? "mixed"
+                        : selection.isChecked(node)
+                    : undefined}
             >
                 <div
                     class="flex items-center gap-1.5 rounded-base py-0.5 pr-2 hover:preset-tonal"
                     style:padding-left="{ancestors.length * 1.25}rem"
                 >
-                    {#if node.hasChildren}
+                    {#if !selectable}
                         <button
                             type="button"
-                            class="btn-icon size-6 btn-icon-sm"
-                            aria-label={isExpanded
-                                ? `Collapse ${node.label}`
-                                : `Expand ${node.label}`}
+                            class="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left"
+                            aria-expanded={isExpanded}
                             onclick={() => toggleExpanded(node, ancestors)}
                         >
-                            {#if loading.has(id)}
-                                <LoaderIcon class="size-4 animate-spin" />
-                            {:else}
-                                <ChevronRightIcon
-                                    class="size-4 transition-transform {isExpanded
-                                        ? 'rotate-90'
-                                        : ''}"
-                                />
-                            {/if}
+                            <span class="grid size-6 shrink-0 place-items-center">
+                                {@render caret(id, isExpanded)}
+                            </span>
+                            {@render nodeLabel(node)}
                         </button>
                     {:else}
-                        <span class="size-6 shrink-0"></span>
+                        {#if node.hasChildren}
+                            <button
+                                type="button"
+                                class="btn-icon size-6 btn-icon-sm"
+                                aria-label={isExpanded
+                                    ? `Collapse ${node.label}`
+                                    : `Expand ${node.label}`}
+                                onclick={() => toggleExpanded(node, ancestors)}
+                            >
+                                {@render caret(id, isExpanded)}
+                            </button>
+                        {:else}
+                            <span class="size-6 shrink-0"></span>
+                        {/if}
+                        <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1">
+                            <input
+                                class="checkbox"
+                                type="checkbox"
+                                checked={selection.isChecked(node)}
+                                use:indeterminate={selection.isIndeterminate(node)}
+                                onchange={() => selection.toggle(node, ancestors)}
+                            />
+                            {@render nodeLabel(node)}
+                        </label>
                     {/if}
-                    <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1">
-                        <input
-                            class="checkbox"
-                            type="checkbox"
-                            checked={selection.isChecked(node)}
-                            use:indeterminate={selection.isIndeterminate(node)}
-                            onchange={() => selection.toggle(node, ancestors)}
-                        />
-                        <ResourceIcon kind={node.kind} class="size-4 opacity-70" />
-                        <span class="min-w-0">
-                            <span class="block truncate text-sm">{node.label}</span>
-                            {#if node.path && node.path.length > 0}
-                                <span class="block truncate text-xs opacity-60">
-                                    {node.path.join(" › ")}
-                                </span>
-                            {/if}
-                        </span>
-                    </label>
                 </div>
                 {#if errors.has(id)}
                     <p
@@ -159,12 +162,30 @@
     </ul>
 {/snippet}
 
+{#snippet caret(id: string, isExpanded: boolean)}
+    {#if loading.has(id)}
+        <LoaderIcon class="size-4 animate-spin" />
+    {:else}
+        <ChevronRightIcon class="size-4 transition-transform {isExpanded ? 'rotate-90' : ''}" />
+    {/if}
+{/snippet}
+
+{#snippet nodeLabel(node: ResourceNode)}
+    <ResourceIcon kind={node.kind} class="size-4 opacity-70" />
+    <span class="min-w-0">
+        <span class="block truncate text-sm">{node.label}</span>
+        {#if node.path && node.path.length > 0}
+            <span class="block truncate text-xs opacity-60">{node.path.join(" › ")}</span>
+        {/if}
+    </span>
+{/snippet}
+
 <div class="grid min-h-0 grid-cols-1 gap-4 md:grid-cols-[1fr_16rem]">
     <div class="flex min-h-0 flex-col gap-2">
         <input
             class="input"
             type="search"
-            placeholder="Search works, versions and paratexts"
+            placeholder="Search works, versions, paratexts and documents"
             bind:value={search}
             onkeydown={(event) => event.key === "Enter" && event.preventDefault()}
         />
@@ -174,7 +195,9 @@
             {:else if rootsLoading && roots.length === 0}
                 <p class="p-4 text-center text-sm opacity-60">Loading…</p>
             {:else if roots.length === 0}
-                <p class="p-4 text-center text-sm opacity-60">No match.</p>
+                <p class="p-4 text-center text-sm opacity-60">
+                    {search.trim() ? "No match." : "No archive documents available."}
+                </p>
             {:else}
                 <div class={rootsLoading ? "opacity-60" : ""}>
                     {@render branch(roots, [])}
@@ -195,6 +218,14 @@
                         <span class="block truncate text-sm">{ref.label}</span>
                         {#if ref.includeDescendants}
                             <span class="block text-xs opacity-60">with everything below</span>
+                        {/if}
+                        {#if ref.path.length > 0}
+                            <span
+                                class="block truncate text-xs opacity-60"
+                                title={ref.path.join(" › ")}
+                            >
+                                {ref.path.join(" › ")}
+                            </span>
                         {/if}
                     </span>
                     <button

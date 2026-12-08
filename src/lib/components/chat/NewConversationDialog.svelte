@@ -127,8 +127,7 @@
                         {#key instance}
                             <div class={step === 0 ? "" : "hidden"}>
                                 <p class="mb-3 text-sm opacity-80">
-                                    Select the works, versions and paratexts for this conversation.
-                                    A checked item includes everything below it.
+                                    Select archive resources for this conversation.
                                 </p>
                                 <ResourceTree {selection} />
                             </div>

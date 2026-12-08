@@ -1,15 +1,15 @@
 // Data model of the Assistant. See CHAT_PLAN.md §5.
 
-export type ResourceKind = "work" | "workVersion" | "paratext";
+export type ResourceKind = "work" | "workVersion" | "paratext" | "digitalObject" | "archiveGroup";
 
 export type AutonomyLevel = "strict" | "balanced" | "open";
 
 export const DEFAULT_AUTONOMY_LEVEL: AutonomyLevel = "balanced";
 
-/** A Work, Work version or Paratext from the archive system (mas-asec). */
+/** A resource selected from the archive. */
 export interface ResourceRef {
-    kind: ResourceKind;
-    /** Guid for works and versions, integer as text for paratexts. */
+    kind: Exclude<ResourceKind, "archiveGroup">;
+    /** Catalogue record ID as text. Older work and version references may use GUIDs. */
     id: string;
     label: string;
     /** Labels of the ancestors, for display without a call to the archive. */
@@ -24,6 +24,7 @@ export interface ResourceNode {
     id: string;
     label: string;
     hasChildren: boolean;
+    selectable?: boolean;
     /** Labels of the ancestors. Set on search results only, which show without their tree. */
     path?: string[];
 }

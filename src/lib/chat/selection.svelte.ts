@@ -55,6 +55,7 @@ export class ResourceSelection {
 
     /** `ancestors` is the tree path from a root node to the parent of `node`. */
     toggle(node: ResourceNode, ancestors: ResourceNode[]): void {
+        if (node.selectable === false || node.kind === "archiveGroup") return;
         if (this.isChecked(node)) this.#uncheck(node);
         else this.#check(node, ancestors);
     }
@@ -148,6 +149,7 @@ function refNode(ref: ResourceRef): ResourceNode {
 }
 
 function toRef(node: ResourceNode, ancestors: ResourceNode[]): ResourceRef {
+    if (node.kind === "archiveGroup") throw new Error("Archive groups cannot be selected.");
     // Search results and stored references carry their path. A tree node gets it from its
     // ancestors, after the path of the top ancestor.
     const prefix = ancestors[0]?.path ?? [];

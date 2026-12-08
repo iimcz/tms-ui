@@ -13,14 +13,14 @@ export const AUTONOMY_LEVELS: readonly AutonomyOption[] = [
         value: "strict",
         name: "Strict",
         description:
-            "Uses selected archive resources and searches shared documents. If the evidence is insufficient, the assistant says so.",
+            "Uses selected archive resources, CollectiveAccess records, and shared documents. If the evidence is insufficient, the assistant says so.",
         sources: ["high"]
     },
     {
         value: "balanced",
         name: "Balanced",
         description:
-            "Uses selected archive resources, searches shared documents, and uses web search when available.",
+            "Uses selected archive resources, CollectiveAccess records, and shared documents. Uses web search when available.",
         sources: ["high", "medium"]
     },
     {

@@ -15,6 +15,8 @@
     let tokens = $state<PersonalToken[]>([]);
     let name = $state("");
     let days = $state(30);
+    let documents = $state(true);
+    let archive = $state(false);
     let secret = $state("");
     let error = $state("");
     let busy = $state(false);
@@ -36,7 +38,11 @@
 
     async function create(event: SubmitEvent) {
         event.preventDefault();
-        if (busy || !name.trim()) return;
+        const scopes = [
+            documents ? "documents:read" : null,
+            archive ? "archive:read" : null
+        ].filter((scope) => scope !== null);
+        if (busy || !name.trim() || scopes.length === 0) return;
         busy = true;
         error = "";
         secret = "";
@@ -44,7 +50,7 @@
             const expiresAt = new Date(Date.now() + days * 86_400_000).toISOString();
             const created = await api<PersonalToken & { secret: string }>(endpoint, {
                 method: "POST",
-                body: JSON.stringify({ name: name.trim(), scopes: ["documents:read"], expiresAt })
+                body: JSON.stringify({ name: name.trim(), scopes, expiresAt })
             });
             secret = created.secret;
             name = "";
@@ -87,10 +93,20 @@
                 <option value={90}>90 days</option>
             </select>
         </label>
-        <button class="btn preset-filled-primary-500" disabled={busy}>Create token</button>
-        <p class="w-full text-sm opacity-70">
-            Tokens grant read access to shared documents through MCP.
-        </p>
+        <button class="btn preset-filled-primary-500" disabled={busy || (!documents && !archive)}
+            >Create token</button
+        >
+        <fieldset class="flex w-full flex-wrap gap-3 text-sm">
+            <legend>Read access</legend>
+            <label class="inline-flex items-center gap-2">
+                <input type="checkbox" class="checkbox" bind:checked={documents} />
+                Shared documents
+            </label>
+            <label class="inline-flex items-center gap-2">
+                <input type="checkbox" class="checkbox" bind:checked={archive} />
+                CollectiveAccess catalogue
+            </label>
+        </fieldset>
     </form>
     {#if secret}
         <label class="card-border label card p-4">
