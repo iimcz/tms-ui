@@ -81,11 +81,23 @@ function addItems(session, items) {
 // ---- Resources ------------------------------------------------------------------------
 
 function workNode(work) {
+    const children = [...work.versions.map(versionNode), ...work.paratexts.map(paratextNode)];
     return {
         kind: "work",
         id: work.id,
         label: work.label,
-        hasChildren: work.versions.length + work.paratexts.length > 0
+        hasChildren: children.length > 0,
+        leafKeys: leafKeys(children)
+    };
+}
+
+function versionNode(version) {
+    return {
+        kind: "workVersion",
+        id: version.id,
+        label: version.label,
+        hasChildren: version.paratexts.length > 0,
+        leafKeys: leafKeys(version.paratexts.map(paratextNode))
     };
 }
 
@@ -93,27 +105,49 @@ function paratextNode(id) {
     return { kind: "paratext", id: String(id), label: PARATEXTS.get(id), hasChildren: false };
 }
 
-function resources(query) {
-    const kind = query.get("parentKind");
-    const id = query.get("parentId");
-    const search = query.get("search")?.toLowerCase();
+function resourceKey(node) {
+    return `${node.kind}:${node.id}`;
+}
+
+function leafKeys(children) {
+    if (children.length === 0) return undefined;
+    return [...new Set(children.flatMap((child) => child.leafKeys ?? [resourceKey(child)]))];
+}
+
+function childNodes(kind, id) {
     if (kind === "work") {
         const work = WORKS.find((item) => item.id === id);
         if (!work) return [];
-        return [
-            ...work.versions.map((v) => ({
-                kind: "workVersion",
-                id: v.id,
-                label: v.label,
-                hasChildren: v.paratexts.length > 0
-            })),
-            ...work.paratexts.map(paratextNode)
-        ];
+        return [...work.versions.map(versionNode), ...work.paratexts.map(paratextNode)];
     }
     if (kind === "workVersion") {
         const version = WORKS.flatMap((work) => work.versions).find((item) => item.id === id);
         return version ? version.paratexts.map(paratextNode) : [];
     }
+    return [];
+}
+
+function leaves(kind, id, path = []) {
+    return childNodes(kind, id).flatMap((node) =>
+        node.hasChildren ? leaves(node.kind, node.id, [...path, node.label]) : [{ ...node, path }]
+    );
+}
+
+function resources(query) {
+    const kind = query.get("parentKind");
+    const id = query.get("parentId");
+    if (kind || id) {
+        if (query.get("descendants") !== "true") return childNodes(kind, id);
+        const seen = new Set();
+        return leaves(kind, id).filter((node) => {
+            const key = resourceKey(node);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+    }
+
+    const search = query.get("search")?.toLowerCase();
     if (search) {
         return WORKS.filter((work) => work.label.toLowerCase().includes(search)).map((work) => ({
             ...workNode(work),

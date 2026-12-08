@@ -129,11 +129,13 @@ const MOCK_DOCUMENT_TYPES = [
 ];
 
 function workNode(work: MockWork): ResourceNode {
+    const children = [...work.versions.map(versionNode), ...work.paratexts.map(paratextNode)];
     return {
         kind: "work",
         id: work.id,
         label: work.label,
-        hasChildren: work.versions.length + work.paratexts.length > 0
+        hasChildren: children.length > 0,
+        leafKeys: leafKeys(children)
     };
 }
 
@@ -142,7 +144,8 @@ function versionNode(version: MockVersion): ResourceNode {
         kind: "workVersion",
         id: version.id,
         label: version.label,
-        hasChildren: version.paratexts.length > 0
+        hasChildren: version.paratexts.length > 0,
+        leafKeys: leafKeys(version.paratexts.map(paratextNode))
     };
 }
 
@@ -153,6 +156,29 @@ function paratextNode(id: number): ResourceNode {
         label: PARATEXTS.get(id) ?? `#${id}`,
         hasChildren: false
     };
+}
+
+function leafKeys(children: ResourceNode[]): string[] | undefined {
+    if (children.length === 0) return undefined;
+    return [...new Set(children.flatMap((child) => child.leafKeys ?? [resourceKey(child)]))];
+}
+
+function childNodes(kind: ResourceNode["kind"], id: string): ResourceNode[] {
+    if (kind === "work") {
+        const work = WORKS.find((item) => item.id === id);
+        return work ? [...work.versions.map(versionNode), ...work.paratexts.map(paratextNode)] : [];
+    }
+    if (kind === "workVersion") {
+        const version = WORKS.flatMap((work) => work.versions).find((item) => item.id === id);
+        return version ? version.paratexts.map(paratextNode) : [];
+    }
+    return [];
+}
+
+function leaves(kind: ResourceNode["kind"], id: string, path: string[] = []): ResourceNode[] {
+    return childNodes(kind, id).flatMap((node) =>
+        node.hasChildren ? leaves(node.kind, node.id, [...path, node.label]) : [{ ...node, path }]
+    );
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -213,17 +239,18 @@ export const mockChatApi: ChatApi = {
 
     async children(kind, id, signal) {
         await delay(400, signal);
-        if (kind === "work") {
-            const work = WORKS.find((item) => item.id === id);
-            if (!work) return [];
-            // Versions first (CHAT_PLAN.md §2.7).
-            return [...work.versions.map(versionNode), ...work.paratexts.map(paratextNode)];
-        }
-        if (kind === "workVersion") {
-            const version = WORKS.flatMap((work) => work.versions).find((item) => item.id === id);
-            return version ? version.paratexts.map(paratextNode) : [];
-        }
-        return [];
+        return childNodes(kind, id);
+    },
+
+    async descendants(kind, id) {
+        await delay(400);
+        const seen = new Set<string>();
+        return leaves(kind, id).filter((node) => {
+            const key = resourceKey(node);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
     },
 
     async createSession(_conversationId, resources) {

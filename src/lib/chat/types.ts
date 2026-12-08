@@ -14,7 +14,7 @@ export interface ResourceRef {
     label: string;
     /** Labels of the ancestors, for display without a call to the archive. */
     path: string[];
-    /** The server expands the reference to all descendants, also ones added later. */
+    /** Retained for references saved by older clients. */
     includeDescendants: boolean;
 }
 
@@ -25,7 +25,9 @@ export interface ResourceNode {
     label: string;
     hasChildren: boolean;
     selectable?: boolean;
-    /** Labels of the ancestors. Set on search results only, which show without their tree. */
+    /** Unique resource keys of the selectable leaves under a branch. */
+    leafKeys?: string[];
+    /** Ancestor labels, relative to the branch when listing its descendants. */
     path?: string[];
 }
 

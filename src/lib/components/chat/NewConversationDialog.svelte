@@ -31,7 +31,7 @@
     /** Changes on each open, so the tree starts again with no search and no expanded nodes. */
     let instance = $state(0);
 
-    const canContinue = $derived(step !== 2 || title.trim().length > 0);
+    const canContinue = $derived(!selection.pending && (step !== 2 || title.trim().length > 0));
 
     // Resets the form on each open. Only `open` is a dependency; untrack the rest, because
     // `instance++` reads the value it writes.
@@ -130,9 +130,6 @@
                     <div class="p-4">
                         {#key instance}
                             <div class={step === 0 ? "" : "hidden"}>
-                                <p class="mb-3 text-sm opacity-80">
-                                    {i18n.t("chat.newResourcesHint")}
-                                </p>
                                 <ResourceTree {selection} />
                             </div>
                         {/key}

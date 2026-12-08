@@ -20,6 +20,7 @@ export interface ChatApi {
     /** Top-level nodes (Works). With a search text, matches of any kind, with their path. */
     searchResources(search: string, signal?: AbortSignal): Promise<ResourceNode[]>;
     children(kind: ResourceKind, id: string, signal?: AbortSignal): Promise<ResourceNode[]>;
+    descendants(kind: ResourceKind, id: string): Promise<ResourceNode[]>;
     createSession(
         conversationId: string,
         resources: ResourceRef[]
@@ -61,6 +62,10 @@ function sessionPath(sessionId: string): string {
     return `/api/chat/sessions/${encodeURIComponent(sessionId)}`;
 }
 
+function resourcePath(kind: ResourceKind, id: string): string {
+    return `/api/chat/resources?${new URLSearchParams({ parentKind: kind, parentId: id })}`;
+}
+
 const httpChatApi: ChatApi = {
     getModel() {
         return api<ModelInfo>("/api/chat/model");
@@ -70,8 +75,10 @@ const httpChatApi: ChatApi = {
         return api<ResourceNode[]>(`/api/chat/resources${query}`, { signal });
     },
     children(kind, id, signal) {
-        const query = `?parentKind=${encodeURIComponent(kind)}&parentId=${encodeURIComponent(id)}`;
-        return api<ResourceNode[]>(`/api/chat/resources${query}`, { signal });
+        return api<ResourceNode[]>(resourcePath(kind, id), { signal });
+    },
+    descendants(kind, id) {
+        return api<ResourceNode[]>(`${resourcePath(kind, id)}&descendants=true`);
     },
     createSession(conversationId, resources) {
         return api("/api/chat/sessions", {

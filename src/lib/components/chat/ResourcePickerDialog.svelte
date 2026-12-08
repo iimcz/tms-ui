@@ -67,7 +67,7 @@
                     <button
                         type="button"
                         class="btn preset-filled-primary-500"
-                        disabled={selection.size === 0}
+                        disabled={selection.pending || selection.size === 0}
                         onclick={add}
                     >
                         {i18n.t("common.add")}

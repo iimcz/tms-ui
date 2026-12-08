@@ -3,7 +3,7 @@
 
     import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import { chatApi } from "$lib/chat/api";
-    import type { ResourceSelection } from "$lib/chat/selection.svelte";
+    import { MAX_RESOURCE_SELECTION, type ResourceSelection } from "$lib/chat/selection.svelte";
     import { resourceKey, type ResourceNode } from "$lib/chat/types";
     import ResourceIcon from "./ResourceIcon.svelte";
 
@@ -13,14 +13,13 @@
 
     const i18n = getI18n();
 
-    // A custom tree, not the Skeleton TreeView: the cascade must also cover branches whose
-    // children are not loaded yet, which the Zag checkbox model does not support.
     let { selection }: { selection: ResourceSelection } = $props();
 
     let search = $state("");
     let roots = $state<ResourceNode[]>([]);
     let rootsLoading = $state(true);
     let rootsError = $state("");
+    let selectionError = $state("");
 
     /** Expanded nodes, by tree position. The archive can link a record from several branches. */
     const expanded = new SvelteSet<string>();
@@ -73,6 +72,34 @@
         }
     }
 
+    async function toggleSelection(
+        event: Event & { currentTarget: HTMLInputElement },
+        node: ResourceNode,
+        ancestors: ResourceNode[]
+    ) {
+        const checked = selection.checked(node);
+        // Keep the committed state visible while checking a collapsed branch loads its documents.
+        event.currentTarget.checked = checked === true;
+        event.currentTarget.indeterminate = checked === "mixed";
+        if (selection.pending) return;
+        selectionError = "";
+        try {
+            if (!(await selection.toggle(node, ancestors))) {
+                selectionError = i18n.t("resources.selectionLimit", {
+                    count: MAX_RESOURCE_SELECTION
+                });
+            } else if (
+                node.hasChildren &&
+                checked !== true &&
+                !expanded.has(positionId(node, ancestors))
+            ) {
+                void toggleExpanded(node, ancestors);
+            }
+        } catch (e) {
+            selectionError = message(e);
+        }
+    }
+
     function indeterminate(element: HTMLInputElement, value: boolean) {
         element.indeterminate = value;
         return {
@@ -91,63 +118,59 @@
     <ul
         role={ancestors.length === 0 ? "tree" : "group"}
         aria-label={ancestors.length === 0 ? i18n.t("chat.resources") : undefined}
+        aria-busy={ancestors.length === 0 && selection.pending ? true : undefined}
     >
         {#each nodes as node (resourceKey(node))}
             {@const id = positionId(node, ancestors)}
             {@const isExpanded = expanded.has(id)}
             {@const children = selection.getChildren(node)}
-            {@const selectable = node.selectable !== false}
+            {@const selectable = node.hasChildren
+                ? (node.leafKeys?.length ?? 0) > 0
+                : node.selectable !== false && node.kind !== "archiveGroup"}
+            {@const checked = selectable && selection.checked(node)}
+            <!-- svelte-ignore a11y_role_has_required_aria_props (The tree uses aria-checked for selection.) -->
             <li
                 role="treeitem"
                 aria-expanded={node.hasChildren ? isExpanded : undefined}
-                aria-selected={false}
-                aria-checked={selectable
-                    ? selection.isIndeterminate(node)
-                        ? "mixed"
-                        : selection.isChecked(node)
-                    : undefined}
+                aria-checked={selectable ? checked : undefined}
             >
                 <div
-                    class="flex items-center gap-1.5 rounded-base py-0.5 pr-2 hover:preset-tonal"
+                    class="flex items-center gap-1.5 rounded-base py-0.5 pr-2 {checked === true
+                        ? 'preset-tonal-primary'
+                        : 'hover:preset-tonal'}"
                     style:padding-left="{ancestors.length * 1.25}rem"
                 >
-                    {#if !selectable}
+                    {#if node.hasChildren}
                         <button
                             type="button"
-                            class="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left"
+                            class="btn-icon size-6 shrink-0 btn-icon-sm"
+                            aria-label={isExpanded
+                                ? i18n.t("resources.collapse", { name: node.label })
+                                : i18n.t("resources.expand", { name: node.label })}
                             aria-expanded={isExpanded}
                             onclick={() => toggleExpanded(node, ancestors)}
                         >
-                            <span class="grid size-6 shrink-0 place-items-center">
-                                {@render caret(id, isExpanded)}
-                            </span>
-                            {@render nodeLabel(node)}
+                            {@render caret(id, isExpanded)}
                         </button>
                     {:else}
-                        {#if node.hasChildren}
-                            <button
-                                type="button"
-                                class="btn-icon size-6 btn-icon-sm"
-                                aria-label={isExpanded
-                                    ? i18n.t("resources.collapse", { name: node.label })
-                                    : i18n.t("resources.expand", { name: node.label })}
-                                onclick={() => toggleExpanded(node, ancestors)}
-                            >
-                                {@render caret(id, isExpanded)}
-                            </button>
-                        {:else}
-                            <span class="size-6 shrink-0"></span>
-                        {/if}
+                        <span class="size-6 shrink-0"></span>
+                    {/if}
+                    {#if selectable}
                         <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1">
                             <input
-                                class="checkbox"
+                                class="checkbox shrink-0"
                                 type="checkbox"
-                                checked={selection.isChecked(node)}
-                                use:indeterminate={selection.isIndeterminate(node)}
-                                onchange={() => selection.toggle(node, ancestors)}
+                                checked={checked === true}
+                                aria-disabled={selection.pending || undefined}
+                                use:indeterminate={checked === "mixed"}
+                                onchange={(event) => toggleSelection(event, node, ancestors)}
                             />
                             {@render nodeLabel(node)}
                         </label>
+                    {:else}
+                        <span class="flex min-w-0 flex-1 items-center gap-2 py-1">
+                            {@render nodeLabel(node)}
+                        </span>
                     {/if}
                 </div>
                 {#if errors.has(id)}
@@ -214,6 +237,9 @@
         <h3 class="text-sm font-medium">
             {i18n.t("resources.selected", { count: selection.size })}
         </h3>
+        {#if selectionError}
+            <p class="text-sm text-error-500" role="alert">{selectionError}</p>
+        {/if}
         <div
             class="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-base border border-surface-200-800 p-2 md:h-96 md:max-h-none"
         >
@@ -221,12 +247,7 @@
                 <div class="flex items-start gap-2 rounded-base preset-tonal px-2 py-1">
                     <ResourceIcon kind={ref.kind} class="mt-0.5 size-4" />
                     <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm">{ref.label}</span>
-                        {#if ref.includeDescendants}
-                            <span class="block text-xs opacity-60"
-                                >{i18n.t("resources.withDescendants")}</span
-                            >
-                        {/if}
+                        <span class="block truncate text-sm" title={ref.label}>{ref.label}</span>
                         {#if ref.path.length > 0}
                             <span
                                 class="block truncate text-xs opacity-60"
@@ -240,7 +261,11 @@
                         type="button"
                         class="btn-icon size-5 btn-icon-sm"
                         aria-label={i18n.t("chat.remove", { name: ref.label })}
-                        onclick={() => selection.remove(resourceKey(ref))}
+                        disabled={selection.pending}
+                        onclick={() => {
+                            selectionError = "";
+                            selection.remove(resourceKey(ref));
+                        }}
                     >
                         <XIcon class="size-3.5" />
                     </button>
