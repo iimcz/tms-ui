@@ -310,7 +310,17 @@ const server = createServer(async (req, res) => {
                 model: "stub-model",
                 contextWindow: CONTEXT_WINDOW,
                 supportsImages: true,
-                acceptedDocumentTypes: [".pdf", ".txt", ".md", ".html", ".docx"],
+                acceptedDocumentTypes: [
+                    ".txt",
+                    ".md",
+                    ".csv",
+                    ".tsv",
+                    ".pdf",
+                    ".docx",
+                    ".html",
+                    ".htm",
+                    ".xlsx"
+                ],
                 maxDocumentBytes: 20 * 1024 * 1024
             });
         }

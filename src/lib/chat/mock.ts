@@ -101,31 +101,17 @@ const WORKS: MockWork[] = [
     }))
 ];
 
-/** The default list from CHAT_PLAN.md §2.9. The real server sends its own. */
+/** Must match the document formats accepted by tms-backend. */
 const MOCK_DOCUMENT_TYPES = [
-    ".pdf",
-    ".docx",
-    ".doc",
-    ".xlsx",
-    ".xls",
-    ".pptx",
-    ".ppt",
-    ".odt",
-    ".ods",
-    ".odp",
-    ".rtf",
-    ".html",
-    ".htm",
-    ".xml",
-    ".epub",
     ".txt",
     ".md",
     ".csv",
     ".tsv",
-    ".json",
-    ".yaml",
-    ".yml",
-    ".log"
+    ".pdf",
+    ".docx",
+    ".html",
+    ".htm",
+    ".xlsx"
 ];
 
 function workNode(work: MockWork): ResourceNode {
