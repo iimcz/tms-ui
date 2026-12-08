@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { conversations } from "./conversations.svelte";
@@ -30,9 +31,13 @@ export function notifyTurnFinished(message: AssistantMessage): void {
     if (message.status !== "done" && message.status !== "error" && message.status !== "lost") {
         return;
     }
-    const title = conversations.get(message.conversationId)?.title ?? "Assistant";
+    const title =
+        conversations.get(message.conversationId)?.title ?? getClientI18n().t("nav.assistant");
     const notification = new Notification(title, {
-        body: message.status === "done" ? "The answer is ready." : "The answer failed.",
+        body:
+            message.status === "done"
+                ? getClientI18n().t("chat.answerReady")
+                : getClientI18n().t("chat.answerFailed"),
         tag: message.id
     });
     notification.onclick = () => {

@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import { chatApi } from "./api";
 import { deleteConversation, openChatDb, type ChatDb } from "./db";
 import { newId } from "./ids";
@@ -68,7 +69,9 @@ class ConversationStore {
             // Asks the browser not to evict the history under storage pressure.
             navigator.storage?.persist?.().catch(() => {});
         } catch (e) {
-            this.error = `Cannot open the chat history: ${e instanceof Error ? e.message : String(e)}`;
+            this.error = getClientI18n().t("chat.openHistoryError", {
+                error: e instanceof Error ? e.message : String(e)
+            });
         }
     }
 
@@ -229,7 +232,7 @@ class ConversationStore {
     }
 
     #requireDb(): ChatDb {
-        if (!this.#db) throw new Error("The chat history is not open.");
+        if (!this.#db) throw new Error(getClientI18n().t("chat.historyClosed"));
         return this.#db;
     }
 }

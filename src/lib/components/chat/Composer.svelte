@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { untrack } from "svelte";
     import {
         checkFile,
@@ -30,6 +32,8 @@
     import XIcon from "@lucide/svelte/icons/x";
     import SendIcon from "@lucide/svelte/icons/send-horizontal";
     import SquareIcon from "@lucide/svelte/icons/square";
+
+    const i18n = getI18n();
 
     let {
         conversationId,
@@ -125,7 +129,7 @@
                 state: "uploaded"
             });
         } catch (e) {
-            notice = `Cannot read the image "${file.name}": ${message(e)}`;
+            notice = i18n.t("chat.readImageError", { name: file.name, error: message(e) });
         }
     }
 
@@ -163,7 +167,7 @@
             processing.watch(session);
             update({ state: "uploaded", documentId: result.documentId });
         } catch (e) {
-            update({ state: "failed", error: `Upload failed: ${message(e)}` });
+            update({ state: "failed", error: i18n.t("chat.uploadError", { error: message(e) }) });
         }
     }
 
@@ -188,7 +192,7 @@
             processing.set(session, items);
             processing.watch(session);
         } catch (e) {
-            notice = `The server could not add the resources: ${message(e)}`;
+            notice = i18n.t("chat.addResourcesError", { error: message(e) });
         }
     }
 
@@ -272,7 +276,7 @@
                         {#if status?.status === "processing"}
                             <LoaderIcon
                                 class="size-4 shrink-0 animate-spin opacity-70"
-                                aria-label="Preparing on the server"
+                                aria-label={i18n.t("chat.preparing")}
                             />
                         {/if}
                         <button
@@ -281,11 +285,11 @@
                                 ? 'text-primary-500'
                                 : 'opacity-50'}"
                             title={item.pinned
-                                ? "Pinned: goes with all later messages"
-                                : "Pin to the conversation"}
+                                ? i18n.t("chat.pinnedHint")
+                                : i18n.t("chat.pinToConversation")}
                             aria-label={item.pinned
-                                ? `Unpin ${item.ref.label}`
-                                : `Pin ${item.ref.label}`}
+                                ? i18n.t("chat.unpin", { name: item.ref.label })
+                                : i18n.t("chat.pin", { name: item.ref.label })}
                             aria-pressed={item.pinned}
                             onclick={() => (resources[index].pinned = !item.pinned)}
                         >
@@ -294,7 +298,7 @@
                         <button
                             type="button"
                             class="btn-icon size-5 shrink-0 btn-icon-sm"
-                            aria-label="Remove {item.ref.label}"
+                            aria-label={i18n.t("chat.remove", { name: item.ref.label })}
                             onclick={() => resources.splice(index, 1)}
                         >
                             <XIcon class="size-3.5" />
@@ -321,7 +325,7 @@
                                 class="btn preset-tonal btn-sm"
                                 onclick={() => retry(item)}
                             >
-                                Retry
+                                {i18n.t("common.retry")}
                             </button>
                         {/if}
                     </div>
@@ -333,8 +337,8 @@
             <button
                 type="button"
                 class="btn-icon hover:preset-tonal"
-                title="Attach files"
-                aria-label="Attach files"
+                title={i18n.t("chat.attachFiles")}
+                aria-label={i18n.t("chat.attachFiles")}
                 onclick={() => fileInput?.click()}
             >
                 <PaperclipIcon class="size-4" />
@@ -342,16 +346,16 @@
             <button
                 type="button"
                 class="btn-icon hover:preset-tonal"
-                title="Add resources"
-                aria-label="Add resources"
+                title={i18n.t("chat.addResources")}
+                aria-label={i18n.t("chat.addResources")}
                 onclick={() => (pickerOpen = true)}
             >
                 <LibraryIcon class="size-4" />
             </button>
             <textarea
                 class="[field-sizing:content] max-h-48 min-h-10 flex-1 resize-none border-0 bg-transparent px-2 py-2 focus:ring-0"
-                placeholder="Ask about shared documents"
-                aria-label="Message"
+                placeholder={i18n.t("chat.placeholder")}
+                aria-label={i18n.t("chat.message")}
                 rows="1"
                 bind:value={draft}
                 {onkeydown}
@@ -360,8 +364,8 @@
                 <button
                     type="button"
                     class="btn-icon preset-filled-error-500"
-                    title="Stop"
-                    aria-label="Stop the answer"
+                    title={i18n.t("chat.stop")}
+                    aria-label={i18n.t("chat.stopAnswer")}
                     onclick={onstop}
                 >
                     <SquareIcon class="size-4" />
@@ -370,8 +374,8 @@
                 <button
                     type="submit"
                     class="btn-icon preset-filled-primary-500"
-                    title="Send"
-                    aria-label="Send"
+                    title={i18n.t("chat.send")}
+                    aria-label={i18n.t("chat.send")}
                     disabled={!canSend}
                 >
                     <SendIcon class="size-4" />
@@ -383,11 +387,11 @@
         {#if notice}
             <span class="text-error-500 opacity-100" role="alert">{notice}</span>
         {:else if uploading}
-            Uploading. Send is available when the upload is complete.
+            {i18n.t("chat.uploadingHint")}
         {/if}
     </p>
     <p class="mx-auto mt-1 max-w-3xl px-2 text-xs opacity-60">
-        Researchers and Administrators can search uploaded documents in chat and MCP.
+        {i18n.t("chat.sharedUploadHint")}
     </p>
 </form>
 

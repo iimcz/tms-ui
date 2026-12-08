@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { SvelteMap, SvelteSet } from "svelte/reactivity";
     import { chatApi } from "$lib/chat/api";
     import type { ResourceSelection } from "$lib/chat/selection.svelte";
@@ -8,6 +10,8 @@
     import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import XIcon from "@lucide/svelte/icons/x";
+
+    const i18n = getI18n();
 
     // A custom tree, not the Skeleton TreeView: the cascade must also cover branches whose
     // children are not loaded yet, which the Zag checkbox model does not support.
@@ -86,7 +90,7 @@
 {#snippet branch(nodes: ResourceNode[], ancestors: ResourceNode[])}
     <ul
         role={ancestors.length === 0 ? "tree" : "group"}
-        aria-label={ancestors.length === 0 ? "Resources" : undefined}
+        aria-label={ancestors.length === 0 ? i18n.t("chat.resources") : undefined}
     >
         {#each nodes as node (resourceKey(node))}
             {@const id = positionId(node, ancestors)}
@@ -125,8 +129,8 @@
                                 type="button"
                                 class="btn-icon size-6 btn-icon-sm"
                                 aria-label={isExpanded
-                                    ? `Collapse ${node.label}`
-                                    : `Expand ${node.label}`}
+                                    ? i18n.t("resources.collapse", { name: node.label })
+                                    : i18n.t("resources.expand", { name: node.label })}
                                 onclick={() => toggleExpanded(node, ancestors)}
                             >
                                 {@render caret(id, isExpanded)}
@@ -185,7 +189,7 @@
         <input
             class="input"
             type="search"
-            placeholder="Search works, versions, paratexts and documents"
+            placeholder={i18n.t("resources.search")}
             bind:value={search}
             onkeydown={(event) => event.key === "Enter" && event.preventDefault()}
         />
@@ -193,10 +197,10 @@
             {#if rootsError}
                 <p class="p-4 text-center text-sm text-error-500">{rootsError}</p>
             {:else if rootsLoading && roots.length === 0}
-                <p class="p-4 text-center text-sm opacity-60">Loading…</p>
+                <p class="p-4 text-center text-sm opacity-60">{i18n.t("common.loading")}</p>
             {:else if roots.length === 0}
                 <p class="p-4 text-center text-sm opacity-60">
-                    {search.trim() ? "No match." : "No archive documents available."}
+                    {search.trim() ? i18n.t("common.noMatch") : i18n.t("resources.empty")}
                 </p>
             {:else}
                 <div class={rootsLoading ? "opacity-60" : ""}>
@@ -207,7 +211,9 @@
     </div>
 
     <div class="flex min-h-0 flex-col gap-2">
-        <h3 class="text-sm font-medium">Selected ({selection.size})</h3>
+        <h3 class="text-sm font-medium">
+            {i18n.t("resources.selected", { count: selection.size })}
+        </h3>
         <div
             class="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-base border border-surface-200-800 p-2 md:h-96 md:max-h-none"
         >
@@ -217,7 +223,9 @@
                     <span class="min-w-0 flex-1">
                         <span class="block truncate text-sm">{ref.label}</span>
                         {#if ref.includeDescendants}
-                            <span class="block text-xs opacity-60">with everything below</span>
+                            <span class="block text-xs opacity-60"
+                                >{i18n.t("resources.withDescendants")}</span
+                            >
                         {/if}
                         {#if ref.path.length > 0}
                             <span
@@ -231,14 +239,14 @@
                     <button
                         type="button"
                         class="btn-icon size-5 btn-icon-sm"
-                        aria-label="Remove {ref.label}"
+                        aria-label={i18n.t("chat.remove", { name: ref.label })}
                         onclick={() => selection.remove(resourceKey(ref))}
                     >
                         <XIcon class="size-3.5" />
                     </button>
                 </div>
             {:else}
-                <p class="text-sm opacity-60">Nothing selected yet.</p>
+                <p class="text-sm opacity-60">{i18n.t("resources.noneSelected")}</p>
             {/each}
         </div>
     </div>

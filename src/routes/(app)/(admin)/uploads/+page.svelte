@@ -1,7 +1,11 @@
 <script lang="ts">
+    import { getI18n, translateKnown } from "$lib/i18n";
+
     import { onMount } from "svelte";
     import { resolve } from "$app/paths";
     import { api } from "$lib/api";
+
+    const i18n = getI18n();
 
     interface Upload {
         documentId: string;
@@ -27,26 +31,21 @@
             uploads = await api<Upload[]>(endpoint);
             loaded = true;
         } catch (cause) {
-            error = cause instanceof Error ? cause.message : "Could not load uploads.";
+            error = cause instanceof Error ? cause.message : i18n.t("uploads.loadError");
         } finally {
             busy = false;
         }
     }
 
     async function remove(upload: Upload) {
-        if (
-            !confirm(
-                `Delete “${upload.originalFilename}” from shared documents? Existing citations will stop opening.`
-            )
-        )
-            return;
+        if (!confirm(i18n.t("uploads.deleteConfirm", { name: upload.originalFilename }))) return;
         busy = true;
         error = "";
         try {
             await api(`${endpoint}/${encodeURIComponent(upload.documentId)}`, { method: "DELETE" });
             await load();
         } catch (cause) {
-            error = cause instanceof Error ? cause.message : "Could not delete the upload.";
+            error = cause instanceof Error ? cause.message : i18n.t("uploads.deleteError");
         } finally {
             busy = false;
         }
@@ -57,12 +56,14 @@
     });
 </script>
 
-<svelte:head><title>Shared uploads · TMS</title></svelte:head>
+<svelte:head><title>{i18n.t("uploads.title")}</title></svelte:head>
 
 <section class="space-y-4">
     <div class="flex items-center justify-between gap-3">
-        <h1 class="text-2xl font-semibold">Shared uploads</h1>
-        <button class="btn preset-tonal" disabled={busy} onclick={load}>Refresh</button>
+        <h1 class="text-2xl font-semibold">{i18n.t("nav.uploads")}</h1>
+        <button class="btn preset-tonal" disabled={busy} onclick={load}
+            >{i18n.t("common.refresh")}</button
+        >
     </div>
     {#if error}
         <p class="text-error-500" role="alert">{error}</p>
@@ -72,9 +73,10 @@
             <table class="table">
                 <thead
                     ><tr
-                        ><th>Filename</th><th>Uploader</th><th>Chat ID</th><th>Uploaded</th><th
-                            >Status</th
-                        ><th>Action</th></tr
+                        ><th>{i18n.t("uploads.filename")}</th><th>{i18n.t("uploads.uploader")}</th
+                        ><th>{i18n.t("uploads.chatId")}</th><th>{i18n.t("uploads.uploaded")}</th><th
+                            >{i18n.t("common.status")}</th
+                        ><th>{i18n.t("common.action")}</th></tr
                     ></thead
                 >
                 <tbody>
@@ -96,18 +98,27 @@
                                     {upload.originalFilename}
                                 {/if}
                             </td>
-                            <td>{upload.uploader ?? upload.uploaderId ?? "Unknown"}</td>
+                            <td
+                                >{upload.uploader ??
+                                    upload.uploaderId ??
+                                    i18n.t("common.unknown")}</td
+                            >
                             <td>{upload.conversationId}</td>
-                            <td>{new Date(upload.createdAt).toLocaleString()}</td>
-                            <td class="capitalize" title={upload.error ?? undefined}
-                                >{upload.status}</td
+                            <td>{new Date(upload.createdAt).toLocaleString(i18n.locale)}</td>
+                            <td title={upload.error ?? undefined}
+                                >{translateKnown(
+                                    i18n,
+                                    `uploads.status.${upload.status}`,
+                                    upload.status
+                                )}</td
                             >
                             <td>
                                 {#if canOpen}
                                     <button
                                         class="btn preset-tonal-error btn-sm"
                                         disabled={busy}
-                                        onclick={() => remove(upload)}>Delete</button
+                                        onclick={() => remove(upload)}
+                                        >{i18n.t("common.delete")}</button
                                     >
                                 {/if}
                             </td>
@@ -117,6 +128,6 @@
             </table>
         </div>
     {:else if loaded}
-        <p class="text-sm opacity-70">No shared uploads.</p>
+        <p class="text-sm opacity-70">{i18n.t("uploads.empty")}</p>
     {/if}
 </section>

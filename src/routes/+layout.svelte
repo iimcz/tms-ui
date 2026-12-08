@@ -1,9 +1,12 @@
 <script lang="ts">
     import "../app.css";
     import favicon from "$lib/assets/favicon.svg";
+    import { useI18n } from "$lib/i18n";
     import { theme } from "$lib/theme.svelte";
+    import type { LayoutProps } from "./$types";
 
-    let { children } = $props();
+    let { children, data }: LayoutProps = $props();
+    useI18n(() => data);
 
     $effect(() => {
         document.documentElement.setAttribute("data-mode", theme.mode);

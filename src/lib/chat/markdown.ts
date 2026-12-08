@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import DOMPurify from "dompurify";
 import { Marked, Renderer, type Tokens } from "marked";
 
@@ -46,7 +47,7 @@ const marked = new Marked({
         // Remote images can track the user, and the chat machine is often offline.
         image({ href, text }: Tokens.Image) {
             const url = safeUrl(href);
-            const label = `Image: ${text || href}`;
+            const label = getClientI18n().t("chat.markdownImage", { name: text || href });
             return url
                 ? `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`
                 : escapeHtml(label);

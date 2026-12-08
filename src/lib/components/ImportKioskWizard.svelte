@@ -1,7 +1,11 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { onMount } from "svelte";
     import { api, type FanOutResult, type Kiosk } from "$lib/api";
     import FanOutResults from "./FanOutResults.svelte";
+
+    const i18n = getI18n();
 
     let {
         deviceIds,
@@ -70,10 +74,11 @@
 >
     <header class="flex items-center justify-between gap-4 p-4">
         <h2 class="h5">
-            Import kiosk — {deviceIds.length}
-            {deviceIds.length === 1 ? "PC" : "PCs"}
+            {i18n.t("pcs.importKioskTitle", { count: deviceIds.length })}
         </h2>
-        <button type="button" class="btn preset-tonal btn-xs" onclick={onclose}>Close</button>
+        <button type="button" class="btn preset-tonal btn-xs" onclick={onclose}
+            >{i18n.t("common.close")}</button
+        >
     </header>
 
     {#if results}
@@ -82,32 +87,32 @@
         </article>
         <footer class="flex justify-end p-4">
             <button type="button" class="btn preset-filled-primary-500" onclick={onclose}>
-                Done
+                {i18n.t("common.done")}
             </button>
         </footer>
     {:else}
         <article class="flex flex-col gap-4 p-4">
             <div class="flex items-end gap-2">
                 <label class="label flex-1">
-                    <span class="label-text">Search catalogue</span>
+                    <span class="label-text">{i18n.t("pcs.searchCatalogue")}</span>
                     <input
                         class="input"
                         type="search"
                         bind:value={search}
-                        placeholder="optional fulltext search"
+                        placeholder={i18n.t("pcs.searchOptional")}
                     />
                 </label>
                 <button type="button" class="btn preset-tonal" onclick={loadKiosks}>
-                    Search
+                    {i18n.t("common.search")}
                 </button>
             </div>
 
             <fieldset class="fieldset">
-                <legend class="legend">Kiosk</legend>
+                <legend class="legend">{i18n.t("pcs.kiosk")}</legend>
                 {#if loadingCatalogue}
-                    <p class="opacity-60">Loading…</p>
+                    <p class="opacity-60">{i18n.t("common.loading")}</p>
                 {:else if kiosks.length === 0}
-                    <p class="opacity-60">No kiosks found.</p>
+                    <p class="opacity-60">{i18n.t("pcs.noKioskResults")}</p>
                 {:else}
                     <div class="flex flex-col gap-1">
                         {#each kiosks as kiosk (kiosk.id)}
@@ -130,9 +135,11 @@
             {/if}
         </article>
         <footer class="flex justify-end gap-2 p-4">
-            <button type="button" class="btn preset-tonal" onclick={onclose}>Cancel</button>
+            <button type="button" class="btn preset-tonal" onclick={onclose}
+                >{i18n.t("common.cancel")}</button
+            >
             <button type="submit" class="btn preset-filled-primary-500" disabled={!canSubmit}>
-                {submitting ? "Importing…" : "Import"}
+                {submitting ? i18n.t("pcs.importing") : i18n.t("pcs.import")}
             </button>
         </footer>
     {/if}

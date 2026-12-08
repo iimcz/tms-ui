@@ -1,14 +1,11 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { untrack } from "svelte";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
-    import {
-        AUTONOMY_LEVELS,
-        CONFIDENCE_LABELS,
-        CONFIDENCE_PRESETS,
-        autonomyOption
-    } from "$lib/chat/autonomy";
+    import { AUTONOMY_LEVELS, CONFIDENCE_PRESETS, autonomyOption } from "$lib/chat/autonomy";
     import { conversations, TITLE_MAX_LENGTH } from "$lib/chat/conversations.svelte";
     import { ResourceSelection } from "$lib/chat/selection.svelte";
     import { ensureSession } from "$lib/chat/session";
@@ -17,9 +14,11 @@
 
     import XIcon from "@lucide/svelte/icons/x";
 
+    const i18n = getI18n();
+
     let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
-    const STEPS = ["Resources", "Autonomy", "Name"] as const;
+    const STEPS = ["chat.resources", "chat.autonomy", "common.name"] as const;
 
     let step = $state(0);
     let selection = $state(new ResourceSelection());
@@ -53,9 +52,11 @@
     function suggestedTitle(): string {
         const refs = selection.refs;
         const first = refs.find((ref) => ref.kind === "work") ?? refs[0];
-        if (!first) return "New conversation";
+        if (!first) return i18n.t("chat.newConversation");
         const more = refs.length - 1;
-        return (more > 0 ? `${first.label} +${more} more` : first.label).slice(0, TITLE_MAX_LENGTH);
+        return (
+            more > 0 ? i18n.t("chat.summaryMore", { name: first.label, count: more }) : first.label
+        ).slice(0, TITLE_MAX_LENGTH);
     }
 
     function next() {
@@ -104,7 +105,7 @@
                 <form class="divide-y divide-surface-200-800" onsubmit={submit}>
                     <header class="flex items-center justify-between gap-4 p-4">
                         <div>
-                            <Dialog.Title class="h5">New conversation</Dialog.Title>
+                            <Dialog.Title class="h5">{i18n.t("chat.newConversation")}</Dialog.Title>
                             <ol class="mt-1 flex gap-3 text-sm">
                                 {#each STEPS as label, index (label)}
                                     <li
@@ -113,12 +114,15 @@
                                             : "opacity-60"}
                                         aria-current={index === step ? "step" : undefined}
                                     >
-                                        {index + 1}. {label}
+                                        {index + 1}. {i18n.t(label)}
                                     </li>
                                 {/each}
                             </ol>
                         </div>
-                        <Dialog.CloseTrigger class="btn-icon hover:preset-tonal" aria-label="Close">
+                        <Dialog.CloseTrigger
+                            class="btn-icon hover:preset-tonal"
+                            aria-label={i18n.t("common.close")}
+                        >
                             <XIcon class="size-5" />
                         </Dialog.CloseTrigger>
                     </header>
@@ -127,7 +131,7 @@
                         {#key instance}
                             <div class={step === 0 ? "" : "hidden"}>
                                 <p class="mb-3 text-sm opacity-80">
-                                    Select archive resources for this conversation.
+                                    {i18n.t("chat.newResourcesHint")}
                                 </p>
                                 <ResourceTree {selection} />
                             </div>
@@ -136,8 +140,7 @@
                         {#if step === 1}
                             <fieldset class="flex flex-col gap-3">
                                 <legend class="mb-3 text-sm opacity-80">
-                                    Select which sources the assistant can use. You can change this
-                                    later.
+                                    {i18n.t("chat.newAutonomyHint")}
                                 </legend>
                                 {#each AUTONOMY_LEVELS as option (option.value)}
                                     <label
@@ -154,9 +157,11 @@
                                             bind:group={autonomyLevel}
                                         />
                                         <span class="flex flex-col gap-1">
-                                            <span class="font-semibold">{option.name}</span>
+                                            <span class="font-semibold"
+                                                >{i18n.t(`autonomy.${option.value}.name`)}</span
+                                            >
                                             <span class="text-sm opacity-80">
-                                                {option.description}
+                                                {i18n.t(`autonomy.${option.value}.description`)}
                                             </span>
                                             <span class="flex flex-wrap gap-1">
                                                 {#each option.sources as confidence (confidence)}
@@ -165,7 +170,7 @@
                                                             confidence
                                                         ]}"
                                                     >
-                                                        {CONFIDENCE_LABELS[confidence]}
+                                                        {i18n.t(`autonomy.source.${confidence}`)}
                                                     </span>
                                                 {/each}
                                             </span>
@@ -177,7 +182,7 @@
                             <div class="flex flex-col gap-4">
                                 <div class="flex flex-col gap-2">
                                     <label for="conversation-title" class="text-sm font-medium">
-                                        Name
+                                        {i18n.t("common.name")}
                                     </label>
                                     <!-- svelte-ignore a11y_autofocus -->
                                     <input
@@ -191,13 +196,17 @@
                                     />
                                 </div>
                                 <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                                    <dt class="opacity-60">Resources</dt>
+                                    <dt class="opacity-60">{i18n.t("chat.resources")}</dt>
                                     <dd>
                                         {selection.refs.map((ref) => ref.label).join(", ") ||
-                                            "None selected"}
+                                            i18n.t("chat.noneSelected")}
                                     </dd>
-                                    <dt class="opacity-60">Autonomy</dt>
-                                    <dd>{autonomyOption(autonomyLevel).name}</dd>
+                                    <dt class="opacity-60">{i18n.t("chat.autonomy")}</dt>
+                                    <dd>
+                                        {i18n.t(
+                                            `autonomy.${autonomyOption(autonomyLevel).value}.name`
+                                        )}
+                                    </dd>
                                 </dl>
                             </div>
                         {/if}
@@ -209,7 +218,7 @@
 
                     <footer class="flex items-center justify-between gap-2 p-4">
                         <span class="text-sm opacity-60">
-                            {#if step === 0}Archive resources are optional.{/if}
+                            {#if step === 0}{i18n.t("chat.resourcesOptional")}{/if}
                         </span>
                         <div class="flex gap-2">
                             {#if step > 0}
@@ -218,11 +227,11 @@
                                     class="btn preset-tonal"
                                     onclick={() => step--}
                                 >
-                                    Back
+                                    {i18n.t("common.back")}
                                 </button>
                             {:else}
                                 <button type="button" class="btn preset-tonal" onclick={onclose}>
-                                    Cancel
+                                    {i18n.t("common.cancel")}
                                 </button>
                             {/if}
                             <button
@@ -230,7 +239,9 @@
                                 class="btn preset-filled-primary-500"
                                 disabled={!canContinue || submitting}
                             >
-                                {step === STEPS.length - 1 ? "Create" : "Next"}
+                                {step === STEPS.length - 1
+                                    ? i18n.t("common.create")
+                                    : i18n.t("common.next")}
                             </button>
                         </div>
                     </footer>

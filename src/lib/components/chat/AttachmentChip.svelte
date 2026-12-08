@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import type { ItemStatus } from "$lib/chat/types";
 
     import CheckIcon from "@lucide/svelte/icons/check";
@@ -7,6 +9,8 @@
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
     import XIcon from "@lucide/svelte/icons/x";
+
+    const i18n = getI18n();
 
     // One chip for an image or a document, in the composer or in a sent message.
     let {
@@ -37,13 +41,13 @@
         error
             ? error
             : uploading
-              ? "Uploading"
+              ? i18n.t("chat.uploading")
               : status === "processing"
-                ? "Preparing on the server"
+                ? i18n.t("chat.preparing")
                 : status === "failed"
-                  ? "The server could not prepare this file"
+                  ? i18n.t("chat.prepareFileError")
                   : status === "ready"
-                    ? "Ready"
+                    ? i18n.t("chat.ready")
                     : ""
     );
 </script>
@@ -81,8 +85,8 @@
             class="btn-icon size-5 shrink-0 btn-icon-sm {pinned
                 ? 'text-primary-500'
                 : 'opacity-50'}"
-            title={pinned ? "Pinned: goes with all later messages" : "Pin to the conversation"}
-            aria-label={pinned ? `Unpin ${name}` : `Pin ${name}`}
+            title={pinned ? i18n.t("chat.pinnedHint") : i18n.t("chat.pinToConversation")}
+            aria-label={pinned ? i18n.t("chat.unpin", { name }) : i18n.t("chat.pin", { name })}
             aria-pressed={pinned}
             onclick={onpin}
         >
@@ -93,7 +97,7 @@
         <button
             type="button"
             class="btn-icon size-5 shrink-0 btn-icon-sm"
-            aria-label="Remove {name}"
+            aria-label={i18n.t("chat.remove", { name })}
             onclick={onremove}
         >
             <XIcon class="size-3.5" />

@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 /**
  * Copies text to the clipboard. `navigator.clipboard` exists only in secure contexts, and the
  * UI can be served over plain HTTP, so fall back to a hidden text area.
@@ -16,7 +17,7 @@ export async function copyText(text: string): Promise<void> {
     area.select();
     try {
         // Deprecated, but the only copy API outside secure contexts.
-        if (!document.execCommand("copy")) throw new Error("The browser blocked the copy.");
+        if (!document.execCommand("copy")) throw new Error(getClientI18n().t("chat.copyBlocked"));
     } finally {
         area.remove();
     }

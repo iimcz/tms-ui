@@ -1,9 +1,14 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import LanguageSelector from "$lib/components/LanguageSelector.svelte";
     import { auth } from "$lib/auth.svelte";
 
     import Gamepad2Icon from "@lucide/svelte/icons/gamepad-2";
+
+    const i18n = getI18n();
 
     let userName = $state("");
     let password = $state("");
@@ -30,7 +35,7 @@
 </script>
 
 <svelte:head>
-    <title>Login — TMS</title>
+    <title>{i18n.t("login.title")}</title>
 </svelte:head>
 
 <div class="flex min-h-[70vh] items-center justify-center px-4">
@@ -39,8 +44,12 @@
     >
         <h1 class="mb-6 flex items-center justify-center gap-2 text-center text-2xl font-bold">
             <Gamepad2Icon class="size-6" />
-            TMS
+            {i18n.t("app.name")}
         </h1>
+
+        <div class="mb-4 flex justify-end">
+            <LanguageSelector />
+        </div>
 
         <form onsubmit={submit}>
             {#if error}
@@ -52,7 +61,9 @@
             {/if}
 
             <div class="mb-4">
-                <label for="username" class="mb-1 block text-sm font-medium">Username</label>
+                <label for="username" class="mb-1 block text-sm font-medium"
+                    >{i18n.t("login.username")}</label
+                >
                 <input
                     id="username"
                     name="username"
@@ -62,11 +73,13 @@
                     required
                     bind:value={userName}
                 />
-                <p class="field-message">A username is required</p>
+                <p class="field-message">{i18n.t("login.usernameRequired")}</p>
             </div>
 
             <div class="mb-6">
-                <label for="password" class="mb-1 block text-sm font-medium">Password</label>
+                <label for="password" class="mb-1 block text-sm font-medium"
+                    >{i18n.t("login.password")}</label
+                >
                 <input
                     id="password"
                     name="password"
@@ -76,11 +89,11 @@
                     required
                     bind:value={password}
                 />
-                <p class="field-message">A password is required</p>
+                <p class="field-message">{i18n.t("login.passwordRequired")}</p>
             </div>
 
             <button type="submit" class="btn w-full preset-filled-primary-500" disabled={busy}>
-                {busy ? "Signing in…" : "Sign in"}
+                {busy ? i18n.t("login.signingIn") : i18n.t("login.signIn")}
             </button>
         </form>
     </div>

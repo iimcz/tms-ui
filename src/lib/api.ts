@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { API_BASE } from "./config";
@@ -84,7 +85,9 @@ export class ApiError extends Error {
     }
 
     static async fromResponse(response: Response): Promise<ApiError> {
-        let message = response.statusText || `Request failed (${response.status}).`;
+        let message =
+            response.statusText ||
+            getClientI18n().t("api.requestFailed", { status: response.status });
         let code: string | null = null;
         try {
             const body = await response.json();
@@ -124,7 +127,7 @@ export async function apiStream(
 ): Promise<ReadableStream<Uint8Array>> {
     const response = await fetchWithRefresh(path, init);
     if (!response.ok) throw await ApiError.fromResponse(response);
-    if (!response.body) throw new ApiError("The response has no body.", response.status);
+    if (!response.body) throw new ApiError(getClientI18n().t("api.missingBody"), response.status);
     return response.body;
 }
 
@@ -142,7 +145,7 @@ async function fetchWithRefresh(path: string, init: RequestInit): Promise<Respon
             return doFetch(path, init);
         }
         await goto(resolve("/login"));
-        throw new ApiError("Your session has expired.", 401);
+        throw new ApiError(getClientI18n().t("api.sessionExpired"), 401);
     }
 
     return response;

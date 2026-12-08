@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { CHAT_MOCK } from "$lib/config";
@@ -11,6 +13,8 @@
     import FileTextIcon from "@lucide/svelte/icons/file-text";
     import GlobeIcon from "@lucide/svelte/icons/globe";
     import SparklesIcon from "@lucide/svelte/icons/sparkles";
+
+    const i18n = getI18n();
 
     let {
         sources,
@@ -33,7 +37,7 @@
             const document = await findDocument(conversationId, documentId);
             if (document && (CHAT_MOCK || !document.documentId))
                 await openBlob(document.blobId, document.name);
-            else if (CHAT_MOCK) throw new Error("This file is not stored in this browser.");
+            else if (CHAT_MOCK) throw new Error(i18n.t("chat.fileUnavailable"));
             else await goto(resolve(`/chat/documents/${encodeURIComponent(documentId)}`));
         } catch (e) {
             error = e instanceof Error ? e.message : String(e);
@@ -46,11 +50,10 @@
         web: GlobeIcon,
         model: SparklesIcon
     };
-    const confidenceText = { high: "High", medium: "Medium", low: "Low" };
 </script>
 
-<section class="mt-3 border-t border-surface-200-800 pt-3" aria-label="Sources">
-    <h3 class="mb-2 text-xs font-semibold uppercase opacity-60">Sources</h3>
+<section class="mt-3 border-t border-surface-200-800 pt-3" aria-label={i18n.t("chat.sources")}>
+    <h3 class="mb-2 text-xs font-semibold uppercase opacity-60">{i18n.t("chat.sources")}</h3>
     <ol class="flex flex-col gap-2">
         {#each sources as source (source.id)}
             {@const Icon = icons[source.type]}
@@ -67,7 +70,7 @@
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                         {#if source.type === "model"}
-                            <span>Model knowledge — not verified</span>
+                            <span>{i18n.t("chat.modelKnowledgeUnverified")}</span>
                         {:else if url}
                             <!-- External page: resolve() is for app routes only. -->
                             <!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -102,17 +105,19 @@
                         {/if}
                         {#if source.origin === "user_upload"}
                             <span class="badge preset-tonal-warning text-xs"
-                                >User upload · unverified</span
+                                >{i18n.t("chat.userUpload")}</span
                             >
                         {:else}
                             <span class="badge text-xs {CONFIDENCE_PRESETS[source.confidence]}">
-                                {confidenceText[source.confidence]} confidence
+                                {i18n.t(`chat.confidence.${source.confidence}`)}
                             </span>
                         {/if}
                     </div>
                     {#if source.snippet}
                         <details class="mt-1">
-                            <summary class="cursor-pointer text-xs opacity-60">Quote</summary>
+                            <summary class="cursor-pointer text-xs opacity-60"
+                                >{i18n.t("chat.quote")}</summary
+                            >
                             <blockquote class="mt-1 border-l-2 border-surface-300-700 pl-2 text-xs">
                                 {source.snippet}
                             </blockquote>

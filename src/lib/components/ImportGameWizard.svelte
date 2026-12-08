@@ -1,7 +1,11 @@
 <script lang="ts">
+    import { getI18n, translateKnown } from "$lib/i18n";
+
     import { onMount } from "svelte";
     import { api, type FanOutResult, type GamePackage } from "$lib/api";
     import FanOutResults from "./FanOutResults.svelte";
+
+    const i18n = getI18n();
 
     let {
         deviceIds,
@@ -29,10 +33,10 @@
     // but licensing a package to only a lower tier is a valid choice.
     const tierWarning = $derived.by(() => {
         if (roles.includes("Guest") && !roles.includes("Researcher")) {
-            return "Guest is selected without Researcher — guests only see the smallest catalogue.";
+            return i18n.t("pcs.guestRoleWarning");
         }
         if (roles.includes("Researcher") && !roles.includes("Administrator")) {
-            return "Researcher is selected without Administrator — the package will not be available to administrators.";
+            return i18n.t("pcs.researcherRoleWarning");
         }
         return "";
     });
@@ -86,10 +90,11 @@
 >
     <header class="flex items-center justify-between gap-4 p-4">
         <h2 class="h5">
-            Import game — {deviceIds.length}
-            {deviceIds.length === 1 ? "PC" : "PCs"}
+            {i18n.t("pcs.importGameTitle", { count: deviceIds.length })}
         </h2>
-        <button type="button" class="btn preset-tonal btn-xs" onclick={onclose}>Close</button>
+        <button type="button" class="btn preset-tonal btn-xs" onclick={onclose}
+            >{i18n.t("common.close")}</button
+        >
     </header>
 
     {#if results}
@@ -98,30 +103,32 @@
         </article>
         <footer class="flex justify-end p-4">
             <button type="button" class="btn preset-filled-primary-500" onclick={onclose}>
-                Done
+                {i18n.t("common.done")}
             </button>
         </footer>
     {:else}
         <article class="flex flex-col gap-4 p-4">
             <div class="flex items-end gap-2">
                 <label class="label flex-1">
-                    <span class="label-text">Search catalogue</span>
+                    <span class="label-text">{i18n.t("pcs.searchCatalogue")}</span>
                     <input
                         class="input"
                         type="search"
                         bind:value={search}
-                        placeholder="optional fulltext search"
+                        placeholder={i18n.t("pcs.searchOptional")}
                     />
                 </label>
-                <button type="button" class="btn preset-tonal" onclick={loadGames}>Search</button>
+                <button type="button" class="btn preset-tonal" onclick={loadGames}
+                    >{i18n.t("common.search")}</button
+                >
             </div>
 
             <fieldset class="fieldset">
-                <legend class="legend">Game</legend>
+                <legend class="legend">{i18n.t("pcs.game")}</legend>
                 {#if loadingCatalogue}
-                    <p class="opacity-60">Loading…</p>
+                    <p class="opacity-60">{i18n.t("common.loading")}</p>
                 {:else if games.length === 0}
-                    <p class="opacity-60">No games found.</p>
+                    <p class="opacity-60">{i18n.t("pcs.noGameResults")}</p>
                 {:else}
                     <div class="flex flex-col gap-1">
                         {#each games as game (game.id)}
@@ -141,7 +148,7 @@
             </fieldset>
 
             <fieldset class="fieldset">
-                <legend class="legend">Licensing roles</legend>
+                <legend class="legend">{i18n.t("pcs.licensingRoles")}</legend>
                 <div class="flex flex-wrap gap-x-6 gap-y-2">
                     {#each ROLES as role (role)}
                         <label class="flex items-center gap-2">
@@ -151,11 +158,11 @@
                                 bind:group={roles}
                                 value={role}
                             />
-                            <span>{role}</span>
+                            <span>{translateKnown(i18n, `roles.${role}`, role)}</span>
                         </label>
                     {/each}
                 </div>
-                <p class="text-sm opacity-60">At least one role is required.</p>
+                <p class="text-sm opacity-60">{i18n.t("users.roleRequired")}</p>
                 {#if tierWarning}
                     <p class="text-sm text-warning-700-300">{tierWarning}</p>
                 {/if}
@@ -166,9 +173,11 @@
             {/if}
         </article>
         <footer class="flex justify-end gap-2 p-4">
-            <button type="button" class="btn preset-tonal" onclick={onclose}>Cancel</button>
+            <button type="button" class="btn preset-tonal" onclick={onclose}
+                >{i18n.t("common.cancel")}</button
+            >
             <button type="submit" class="btn preset-filled-primary-500" disabled={!canSubmit}>
-                {submitting ? "Importing…" : "Import"}
+                {submitting ? i18n.t("pcs.importing") : i18n.t("pcs.import")}
             </button>
         </footer>
     {/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n, translateKnown } from "$lib/i18n";
+
     import { onMount } from "svelte";
     import {
         api,
@@ -11,6 +13,8 @@
     import CopyWizard from "$lib/components/CopyWizard.svelte";
     import ImportGameWizard from "$lib/components/ImportGameWizard.svelte";
     import ImportKioskWizard from "$lib/components/ImportKioskWizard.svelte";
+
+    const i18n = getI18n();
 
     let pcs = $state<RemotePc[]>([]);
     let health = $state<Record<string, PcHealth>>({});
@@ -84,10 +88,7 @@
 
     async function removeSelected() {
         const names = selected.map((pc) => pc.deviceId).join(", ");
-        if (
-            !confirm(`Remove the registration of "${names}"? The machine will have to re-register.`)
-        )
-            return;
+        if (!confirm(i18n.t("pcs.removeConfirm", { names }))) return;
         error = "";
         try {
             for (const id of selectedIds) {
@@ -124,7 +125,8 @@
 
     async function deleteGame(deviceId: string, game: PcGame) {
         if (!game.id) return;
-        if (!confirm(`Delete "${game.name ?? game.id}" from "${deviceId}"?`)) return;
+        if (!confirm(i18n.t("pcs.deleteGameConfirm", { name: game.name ?? game.id, deviceId })))
+            return;
         detailError = "";
         try {
             await api("/api/games/delete", {
@@ -138,7 +140,7 @@
     }
 
     async function deleteKiosk(deviceId: string, kiosk: PcKiosk) {
-        if (!confirm(`Delete kiosk "${kiosk.id}" from "${deviceId}"?`)) return;
+        if (!confirm(i18n.t("pcs.deleteKioskConfirm", { id: kiosk.id, deviceId }))) return;
         detailError = "";
         try {
             await api("/api/kiosks/delete", {
@@ -166,12 +168,12 @@
 
     function stateText(state: PackageState): string {
         return state.kind === "Downloading" && state.progressPercent !== null
-            ? `Downloading ${state.progressPercent}%`
-            : state.kind;
+            ? i18n.t("pcs.downloadingProgress", { progress: state.progressPercent })
+            : translateKnown(i18n, `pcs.package.${state.kind}`, state.kind);
     }
 
     function formatDate(value: string): string {
-        return new Date(value).toLocaleString();
+        return new Date(value).toLocaleString(i18n.locale);
     }
 
     function message(e: unknown): string {
@@ -180,19 +182,14 @@
 </script>
 
 <svelte:head>
-    <title>Remote PCs — TMS</title>
+    <title>{i18n.t("pcs.title")}</title>
 </svelte:head>
 
 <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-    <h1 class="text-2xl font-bold">Remote PCs</h1>
+    <h1 class="text-2xl font-bold">{i18n.t("nav.pcs")}</h1>
     <div class="flex items-center gap-2">
-        <input
-            class="input"
-            type="search"
-            placeholder="Filter by device ID or IP"
-            bind:value={search}
-        />
-        <button class="btn preset-tonal" onclick={refresh}>Refresh</button>
+        <input class="input" type="search" placeholder={i18n.t("pcs.filter")} bind:value={search} />
+        <button class="btn preset-tonal" onclick={refresh}>{i18n.t("common.refresh")}</button>
     </div>
 </div>
 
@@ -207,21 +204,23 @@
 
 {#if selected.length > 0}
     <div class="mb-6 flex flex-wrap items-center gap-2 card preset-filled-surface-100-900 p-4">
-        <span class="font-medium">{selected.length} selected</span>
+        <span class="font-medium">{i18n.t("pcs.selected", { count: selected.length })}</span>
         <button class="btn preset-tonal btn-sm" onclick={() => openAction("import-game")}>
-            Import game…
+            {i18n.t("pcs.importGame")}
         </button>
         <button class="btn preset-tonal btn-sm" onclick={() => openAction("import-kiosk")}>
-            Import kiosk…
+            {i18n.t("pcs.importKiosk")}
         </button>
         <button
             class="btn preset-tonal btn-sm"
             disabled={selected.length < 2}
             onclick={() => openAction("copy")}
         >
-            Copy from PC…
+            {i18n.t("pcs.copy")}
         </button>
-        <button class="btn preset-tonal-error btn-sm" onclick={removeSelected}>Remove</button>
+        <button class="btn preset-tonal-error btn-sm" onclick={removeSelected}
+            >{i18n.t("common.remove")}</button
+        >
     </div>
 {/if}
 
@@ -234,14 +233,14 @@
 {/if}
 
 {#if loading}
-    <p class="py-16 text-center opacity-60">Loading…</p>
+    <p class="py-16 text-center opacity-60">{i18n.t("common.loading")}</p>
 {:else if pcs.length === 0}
     <div
         class="flex h-64 flex-col items-center justify-center gap-2 rounded-lg border border-surface-200-800 bg-surface-100-900 text-lg opacity-60"
     >
-        <span>No remote PCs registered yet.</span>
+        <span>{i18n.t("pcs.empty")}</span>
         <span class="text-sm">
-            Machines register themselves via POST /api/pcs/register with the shared secret.
+            {i18n.t("pcs.registrationHint")}
         </span>
     </div>
 {:else}
@@ -253,15 +252,16 @@
                         <input
                             class="checkbox"
                             type="checkbox"
+                            aria-label={i18n.t("pcs.selectAll")}
                             checked={allFilteredSelected}
                             onchange={toggleSelectAll}
                         />
                     </th>
-                    <th>Device</th>
-                    <th>IP</th>
-                    <th>Registered</th>
-                    <th>Status</th>
-                    <th class="text-right!">Actions</th>
+                    <th>{i18n.t("pcs.device")}</th>
+                    <th>{i18n.t("pcs.ip")}</th>
+                    <th>{i18n.t("pcs.registered")}</th>
+                    <th>{i18n.t("common.status")}</th>
+                    <th class="text-right!">{i18n.t("common.actions")}</th>
                 </tr>
             </thead>
             <tbody class="[&>tr]:hover:preset-tonal-primary">
@@ -272,6 +272,7 @@
                             <input
                                 class="checkbox"
                                 type="checkbox"
+                                aria-label={i18n.t("pcs.select", { device: pc.deviceId })}
                                 bind:group={selectedIds}
                                 value={pc.deviceId}
                             />
@@ -282,14 +283,17 @@
                         <td>
                             {#if pcHealth?.online}
                                 <span class="badge preset-tonal-success">
-                                    Online{pcHealth.latencyMs !== null
-                                        ? ` (${pcHealth.latencyMs} ms)`
+                                    {i18n.t("pcs.online")}{pcHealth.latencyMs !== null
+                                        ? i18n.t("pcs.latency", { latency: pcHealth.latencyMs })
                                         : ""}
                                 </span>
                             {:else if pcHealth}
-                                <span class="badge preset-tonal-error">Offline</span>
+                                <span class="badge preset-tonal-error">{i18n.t("pcs.offline")}</span
+                                >
                             {:else}
-                                <span class="badge preset-tonal-secondary">Unknown</span>
+                                <span class="badge preset-tonal-secondary"
+                                    >{i18n.t("common.unknown")}</span
+                                >
                             {/if}
                         </td>
                         <td class="text-right">
@@ -297,7 +301,9 @@
                                 class="btn preset-tonal btn-xs"
                                 onclick={() => toggleExpand(pc)}
                             >
-                                {expandedId === pc.deviceId ? "Hide details" : "Details"}
+                                {expandedId === pc.deviceId
+                                    ? i18n.t("pcs.hideDetails")
+                                    : i18n.t("common.details")}
                             </button>
                         </td>
                     </tr>
@@ -305,24 +311,26 @@
                         <tr>
                             <td colspan="6" class="bg-surface-50-950/50">
                                 {#if detailLoading}
-                                    <p class="py-4 text-center opacity-60">Loading state…</p>
+                                    <p class="py-4 text-center opacity-60">
+                                        {i18n.t("pcs.loadingState")}
+                                    </p>
                                 {:else if detailError}
                                     <p class="py-4 text-center text-error-500">{detailError}</p>
                                 {:else}
                                     <div class="grid grid-cols-1 gap-4 p-2 lg:grid-cols-2">
                                         <div>
-                                            <h3 class="mb-2 h6">Games</h3>
+                                            <h3 class="mb-2 h6">{i18n.t("pcs.games")}</h3>
                                             {#if pcGames.length === 0}
                                                 <p class="text-sm opacity-60">
-                                                    No games on this PC.
+                                                    {i18n.t("pcs.noGames")}
                                                 </p>
                                             {:else}
                                                 <div class="table-wrap">
                                                     <table class="table">
                                                         <thead>
                                                             <tr>
-                                                                <th>Name</th>
-                                                                <th>State</th>
+                                                                <th>{i18n.t("common.name")}</th>
+                                                                <th>{i18n.t("common.state")}</th>
                                                                 <th class="text-right!"></th>
                                                             </tr>
                                                         </thead>
@@ -352,7 +360,9 @@
                                                                                     game
                                                                                 )}
                                                                         >
-                                                                            Delete
+                                                                            {i18n.t(
+                                                                                "common.delete"
+                                                                            )}
                                                                         </button>
                                                                     </td>
                                                                 </tr>
@@ -363,18 +373,18 @@
                                             {/if}
                                         </div>
                                         <div>
-                                            <h3 class="mb-2 h6">Kiosks</h3>
+                                            <h3 class="mb-2 h6">{i18n.t("pcs.kiosks")}</h3>
                                             {#if pcKiosks.length === 0}
                                                 <p class="text-sm opacity-60">
-                                                    No kiosks on this PC.
+                                                    {i18n.t("pcs.noKiosks")}
                                                 </p>
                                             {:else}
                                                 <div class="table-wrap">
                                                     <table class="table">
                                                         <thead>
                                                             <tr>
-                                                                <th>Kiosk</th>
-                                                                <th>State</th>
+                                                                <th>{i18n.t("pcs.kiosk")}</th>
+                                                                <th>{i18n.t("common.state")}</th>
                                                                 <th class="text-right!"></th>
                                                             </tr>
                                                         </thead>
@@ -400,7 +410,9 @@
                                                                                     kiosk
                                                                                 )}
                                                                         >
-                                                                            Delete
+                                                                            {i18n.t(
+                                                                                "common.delete"
+                                                                            )}
                                                                         </button>
                                                                     </td>
                                                                 </tr>

@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import { SvelteSet } from "svelte/reactivity";
 import { ApiError } from "$lib/api";
 import { chatApi } from "./api";
@@ -22,7 +23,8 @@ export function isSessionNotFound(e: unknown): boolean {
  */
 export function ensureSession(conversationId: string): Promise<string> {
     const conversation = conversations.get(conversationId);
-    if (!conversation) return Promise.reject(new Error("The conversation does not exist."));
+    if (!conversation)
+        return Promise.reject(new Error(getClientI18n().t("chat.sessionConversationMissing")));
     if (conversation.sessionId) return Promise.resolve(conversation.sessionId);
     return once(conversationId, async () => {
         const { sessionId } = await chatApi.createSession(conversationId, [
@@ -76,7 +78,7 @@ export function recoverSession(conversationId: string, lostSessionId: string): P
 
 async function recreate(conversationId: string): Promise<string> {
     const conversation = conversations.get(conversationId);
-    if (!conversation) throw new Error("The conversation does not exist.");
+    if (!conversation) throw new Error(getClientI18n().t("chat.sessionConversationMissing"));
     const messages = await loadMessages(conversations.db, conversationId);
 
     const resources = new Map<string, ResourceRef>();

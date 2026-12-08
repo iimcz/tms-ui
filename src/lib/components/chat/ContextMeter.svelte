@@ -1,5 +1,9 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { contextLevel } from "$lib/chat/tokens";
+
+    const i18n = getI18n();
 
     let {
         used,
@@ -20,14 +24,21 @@
         full: "bg-error-500"
     };
 
-    const format = (value: number) => value.toLocaleString();
-    const compact = (value: number) =>
-        value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k` : String(value);
+    const compactNumber = $derived(
+        new Intl.NumberFormat(i18n.locale, {
+            notation: "compact",
+            maximumFractionDigits: 1
+        })
+    );
 
     // The draft and estimated values are approximate (CHAT_PLAN.md §2.6).
     const title = $derived(
-        `${exact && draft === 0 ? "" : "About "}${format(total)} of ${format(contextWindow)} tokens` +
-            (draft > 0 ? ` (${format(draft)} in your draft)` : "")
+        draft > 0
+            ? i18n.t("chat.contextDraft", { total, context: contextWindow, draft })
+            : i18n.t(exact ? "chat.contextExact" : "chat.contextEstimate", {
+                  total,
+                  context: contextWindow
+              })
     );
 </script>
 
@@ -35,7 +46,7 @@
     class="flex items-center gap-2 text-xs"
     {title}
     role="meter"
-    aria-label="Context usage"
+    aria-label={i18n.t("chat.contextUsage")}
     aria-valuemin={0}
     aria-valuemax={contextWindow}
     aria-valuenow={Math.min(total, contextWindow)}
@@ -46,6 +57,8 @@
         <div class="h-full {colors[level]} opacity-40" style:width="{draftPercent}%"></div>
     </div>
     <span class="tabular-nums opacity-70">
-        {exact && draft === 0 ? "" : "≈"}{compact(total)} / {compact(contextWindow)}
+        {exact && draft === 0 ? "" : "≈"}{compactNumber.format(total)} / {compactNumber.format(
+            contextWindow
+        )}
     </span>
 </div>

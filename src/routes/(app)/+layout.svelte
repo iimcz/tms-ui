@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
@@ -6,6 +8,7 @@
     import { conversations } from "$lib/chat/conversations.svelte";
     import { turns } from "$lib/chat/turns.svelte";
     import { chatUi } from "$lib/chat/ui.svelte";
+    import LanguageSelector from "$lib/components/LanguageSelector.svelte";
     import ThemeSwitcher from "$lib/components/ThemeSwitcher.svelte";
     import ConversationList from "$lib/components/chat/ConversationList.svelte";
 
@@ -16,20 +19,22 @@
     import LogOutIcon from "@lucide/svelte/icons/log-out";
     import FileTextIcon from "@lucide/svelte/icons/file-text";
 
+    const i18n = getI18n();
+
     let { children } = $props();
 
     const allNavItems = [
         {
             href: "/chat",
-            label: "Assistant",
+            label: "nav.assistant",
             icon: BotIcon,
             roles: [Roles.Administrator, Roles.Researcher]
         },
-        { href: "/users", label: "Users", icon: UsersIcon, roles: [Roles.Administrator] },
-        { href: "/pcs", label: "Remote PCs", icon: MonitorIcon, roles: [Roles.Administrator] },
+        { href: "/users", label: "nav.users", icon: UsersIcon, roles: [Roles.Administrator] },
+        { href: "/pcs", label: "nav.pcs", icon: MonitorIcon, roles: [Roles.Administrator] },
         {
             href: "/uploads",
-            label: "Shared uploads",
+            label: "nav.uploads",
             icon: FileTextIcon,
             roles: [Roles.Administrator]
         }
@@ -71,20 +76,27 @@
             class="sticky top-0 z-10 border-b border-surface-200-800 bg-surface-50-950/80 backdrop-blur"
         >
             <div
-                class="flex h-16 items-center justify-between gap-4 px-4 {isChat
+                class="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 {isChat
                     ? ''
                     : 'container mx-auto'}"
             >
                 <span class="flex items-center gap-2 text-lg font-bold">
                     <Gamepad2Icon class="size-6" />
-                    TMS
+                    {i18n.t("app.name")}
                 </span>
-                <div class="flex items-center gap-2">
-                    <a class="btn hover:preset-tonal" href={resolve("/account")}>Account</a>
+                <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+                    <a class="btn hover:preset-tonal" href={resolve("/account")}
+                        >{i18n.t("nav.account")}</a
+                    >
+                    <LanguageSelector />
                     <ThemeSwitcher />
-                    <button class="btn hover:preset-tonal" onclick={logout}>
+                    <button
+                        class="btn hover:preset-tonal"
+                        aria-label={i18n.t("nav.signOut")}
+                        onclick={logout}
+                    >
                         <LogOutIcon class="size-5" />
-                        <span>Sign out</span>
+                        <span class="hidden sm:inline">{i18n.t("nav.signOut")}</span>
                     </button>
                 </div>
             </div>
@@ -110,14 +122,14 @@
                                 : 'hover:preset-tonal'}"
                         >
                             <Icon class="size-5" />
-                            <span>{item.label}</span>
+                            <span>{i18n.t(item.label)}</span>
                         </a>
                     {/each}
                 </nav>
                 {#if isChat}
                     <section
                         class="flex min-h-0 flex-1 flex-col border-t border-surface-200-800 pt-4"
-                        aria-label="Conversations"
+                        aria-label={i18n.t("nav.conversations")}
                     >
                         <ConversationList onnew={() => (chatUi.newDialogOpen = true)} />
                     </section>

@@ -1,7 +1,11 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { page } from "$app/state";
     import { getDocument, getDocumentContent } from "$lib/chat/api";
     import type { DocumentInfo } from "$lib/chat/types";
+
+    const i18n = getI18n();
 
     let document = $state<DocumentInfo | null>(null);
     let downloadUrl = $state("");
@@ -26,7 +30,8 @@
                 downloadUrl = url;
             } catch (cause) {
                 if (!controller.signal.aborted) {
-                    error = cause instanceof Error ? cause.message : "Could not open the document.";
+                    error =
+                        cause instanceof Error ? cause.message : i18n.t("chat.openDocumentError");
                 }
             }
         })();
@@ -38,7 +43,9 @@
 </script>
 
 <svelte:head>
-    <title>{document?.title ?? "Document"} · TMS</title>
+    <title
+        >{i18n.t("app.documentTitle", { title: document?.title ?? i18n.t("chat.document") })}</title
+    >
 </svelte:head>
 
 <section
@@ -54,18 +61,18 @@
                     href={downloadUrl}
                     download={document.originalFilename}
                 >
-                    Download original
+                    {i18n.t("chat.downloadOriginal")}
                 </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {/if}
         </div>
         {#if document.origin === "user_upload"}
-            <span class="badge w-fit preset-tonal-warning">User upload · unverified</span>
+            <span class="badge w-fit preset-tonal-warning">{i18n.t("chat.userUpload")}</span>
         {/if}
         {#if document.status === "processing"}
-            <p class="text-sm opacity-70">Indexing in progress.</p>
+            <p class="text-sm opacity-70">{i18n.t("chat.indexing")}</p>
         {:else if document.status === "failed"}
-            <p class="text-sm text-error-500">{document.error ?? "Indexing failed."}</p>
+            <p class="text-sm text-error-500">{document.error ?? i18n.t("chat.indexingError")}</p>
         {/if}
         {#if downloadUrl && document.mediaType === "application/pdf"}
             <iframe class="min-h-96 flex-1" title={document.title} src={downloadUrl}></iframe>
@@ -74,6 +81,6 @@
     {#if error}
         <p class="text-sm text-error-500" role="alert">{error}</p>
     {:else if !document}
-        <p role="status">Loading document…</p>
+        <p role="status">{i18n.t("chat.loadingDocument")}</p>
     {/if}
 </section>

@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { CHAT_MOCK } from "$lib/config";
@@ -36,13 +37,16 @@ export function isImage(file: File): boolean {
 /** Returns an error text when the file cannot be attached, otherwise null. */
 export function checkFile(file: File, model: ModelInfo | null): string | null {
     if (isImage(file)) {
-        return model && !model.supportsImages ? "The model cannot read images." : null;
+        return model && !model.supportsImages ? getClientI18n().t("chat.imagesUnsupported") : null;
     }
     if (model && file.size > model.maxDocumentBytes) {
-        return `"${file.name}" is larger than ${Math.round(model.maxDocumentBytes / 1024 / 1024)} MB.`;
+        return getClientI18n().t("chat.fileTooLarge", {
+            name: file.name,
+            size: Math.round(model.maxDocumentBytes / 1024 / 1024)
+        });
     }
     if (model && !matchesTypes(file, model.acceptedDocumentTypes)) {
-        return `The server does not accept this file type: "${file.name}".`;
+        return getClientI18n().t("chat.fileTypeUnsupported", { name: file.name });
     }
     return null;
 }
@@ -104,7 +108,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 /** Opens a stored file: images and PDF in a new tab, other files as a download. */
 export async function openBlob(blobId: string, name: string): Promise<void> {
     const blob = await getBlob(blobId);
-    if (!blob) throw new Error(`"${name}" is no longer stored in this browser.`);
+    if (!blob) throw new Error(getClientI18n().t("chat.fileMissing", { name }));
     const url = URL.createObjectURL(blob);
     if (blob.type.startsWith("image/") || blob.type === "application/pdf") {
         window.open(url, "_blank", "noopener");

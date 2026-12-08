@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { untrack } from "svelte";
     import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
     import { ResourceSelection } from "$lib/chat/selection.svelte";
@@ -6,6 +8,8 @@
     import ResourceTree from "./ResourceTree.svelte";
 
     import XIcon from "@lucide/svelte/icons/x";
+
+    const i18n = getI18n();
 
     // Adds resources to a message after the conversation exists (CHAT_PLAN.md §2.8).
     let {
@@ -40,29 +44,33 @@
                 class="max-h-full w-full max-w-4xl divide-y divide-surface-200-800 overflow-y-auto card preset-filled-surface-100-900 shadow-xl"
             >
                 <header class="flex items-center justify-between gap-4 p-4">
-                    <Dialog.Title class="h5">Add resources</Dialog.Title>
-                    <Dialog.CloseTrigger class="btn-icon hover:preset-tonal" aria-label="Close">
+                    <Dialog.Title class="h5">{i18n.t("chat.addResources")}</Dialog.Title>
+                    <Dialog.CloseTrigger
+                        class="btn-icon hover:preset-tonal"
+                        aria-label={i18n.t("common.close")}
+                    >
                         <XIcon class="size-5" />
                     </Dialog.CloseTrigger>
                 </header>
                 <div class="p-4">
                     <p class="mb-3 text-sm opacity-80">
-                        The resources go with the next message. Pin a resource in the composer to
-                        keep it for all later messages.
+                        {i18n.t("chat.addResourcesHint")}
                     </p>
                     {#key instance}
                         <ResourceTree {selection} />
                     {/key}
                 </div>
                 <footer class="flex justify-end gap-2 p-4">
-                    <button type="button" class="btn preset-tonal" onclick={onclose}>Cancel</button>
+                    <button type="button" class="btn preset-tonal" onclick={onclose}
+                        >{i18n.t("common.cancel")}</button
+                    >
                     <button
                         type="button"
                         class="btn preset-filled-primary-500"
                         disabled={selection.size === 0}
                         onclick={add}
                     >
-                        Add
+                        {i18n.t("common.add")}
                     </button>
                 </footer>
             </Dialog.Content>

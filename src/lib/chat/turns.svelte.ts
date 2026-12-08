@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { ApiError } from "$lib/api";
 import { chatApi } from "./api";
@@ -229,7 +230,11 @@ class TurnService {
             if (!turnId) {
                 const submission = message.submission;
                 if (!submission) {
-                    message = { ...message, status: "error", error: "The answer did not start." };
+                    message = {
+                        ...message,
+                        status: "error",
+                        error: getClientI18n().t("chat.answerNotStarted")
+                    };
                 } else {
                     const submitted = await this.#submit(
                         conversationId,
@@ -257,7 +262,7 @@ class TurnService {
                 message = {
                     ...message,
                     status: "lost",
-                    error: "The server no longer has this answer."
+                    error: getClientI18n().t("chat.answerLost")
                 };
             }
             while (sessionId && turnId && isLive(message) && !signal.aborted) {
@@ -290,7 +295,7 @@ class TurnService {
                         message = {
                             ...message,
                             status: "lost",
-                            error: "The server no longer has this answer."
+                            error: getClientI18n().t("chat.answerLost")
                         };
                         break;
                     }

@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
@@ -16,6 +18,8 @@
     import ContextMeter from "$lib/components/chat/ContextMeter.svelte";
     import MessageList from "$lib/components/chat/MessageList.svelte";
     import ResourceChips from "$lib/components/chat/ResourceChips.svelte";
+
+    const i18n = getI18n();
 
     const conversation = $derived(page.params.id ? conversations.get(page.params.id) : undefined);
     const conversationId = $derived(conversation?.id ?? null);
@@ -72,7 +76,9 @@
         if (!sessionId || !id) return;
         processing.watch(sessionId, () => {
             recoverSession(id, sessionId).catch((e) => {
-                error = `Cannot prepare the resources again: ${e instanceof Error ? e.message : String(e)}`;
+                error = i18n.t("chat.recoverError", {
+                    error: e instanceof Error ? e.message : String(e)
+                });
             });
         });
         return () => processing.stop(sessionId);
@@ -125,7 +131,7 @@
     async function continueInNewConversation() {
         if (!conversation) return;
         const next = await conversations.create({
-            title: `${conversation.title} (continued)`,
+            title: i18n.t("chat.continuedTitle", { title: conversation.title }),
             autonomyLevel: conversation.autonomyLevel,
             resources: [...conversation.resources, ...conversation.pinnedResources]
         });
@@ -145,7 +151,9 @@
 </script>
 
 <svelte:head>
-    <title>{conversation?.title ?? "Assistant"} — TMS</title>
+    <title
+        >{i18n.t("app.pageTitle", { title: conversation?.title ?? i18n.t("nav.assistant") })}</title
+    >
 </svelte:head>
 
 <!-- Drop target for files (CHAT_PLAN.md §3.4); the attach button is the keyboard path. -->
@@ -164,14 +172,14 @@
         <div
             class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-primary-500/10 text-lg font-medium"
         >
-            Drop files to attach them
+            {i18n.t("chat.dropFiles")}
         </div>
     {/if}
     <header class="flex flex-col gap-2 border-b border-surface-200-800 p-4">
         <div class="flex items-center gap-2">
             <h1 class="min-w-0 flex-1 truncate text-lg font-bold">
                 {conversation?.title ??
-                    (conversations.ready ? "Conversation not found" : "Loading…")}
+                    (conversations.ready ? i18n.t("chat.notFound") : i18n.t("common.loading"))}
             </h1>
             {#if context}
                 <ContextMeter
@@ -203,7 +211,7 @@
             {#if recovering.has(conversation.id)}
                 <p class="flex items-center gap-2 text-sm text-warning-600-400" role="status">
                     <LoaderIcon class="size-4 animate-spin" />
-                    The server lost the prepared resources. Preparing them again…
+                    {i18n.t("chat.recovering")}
                 </p>
             {/if}
         {/if}
@@ -212,16 +220,15 @@
     {#if !conversation || !loaded}
         <div class="flex flex-1 items-center justify-center p-8 text-center opacity-60">
             {#if conversations.ready && !conversation}
-                This conversation does not exist in this browser. It was deleted, or it was created
-                in a different browser.
+                {i18n.t("chat.notFoundHint")}
             {:else}
-                Loading…
+                {i18n.t("common.loading")}
             {/if}
         </div>
     {:else}
         {#if messages.length === 0}
             <div class="flex flex-1 items-center justify-center p-8 text-center opacity-60">
-                Ask a question about the selected resources.
+                {i18n.t("chat.askAboutResources")}
             </div>
         {:else}
             <MessageList
@@ -241,15 +248,13 @@
                 role="alert"
             >
                 <span class="flex-1">
-                    {draft.trim()
-                        ? "This message does not fit in the context of the model. Shorten it, or start a new conversation."
-                        : "The context of the model is full. Start a new conversation to continue."}
+                    {draft.trim() ? i18n.t("chat.draftTooLong") : i18n.t("chat.contextFull")}
                 </span>
                 <button
                     class="btn preset-filled-primary-500 btn-sm"
                     onclick={() => run(continueInNewConversation)}
                 >
-                    New conversation with the same resources
+                    {i18n.t("chat.continue")}
                 </button>
             </div>
         {/if}

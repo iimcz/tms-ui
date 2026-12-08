@@ -2,8 +2,6 @@ import type { AutonomyLevel, Source } from "./types";
 
 export interface AutonomyOption {
     value: AutonomyLevel;
-    name: string;
-    description: string;
     sources: Source["confidence"][];
 }
 
@@ -11,32 +9,17 @@ export interface AutonomyOption {
 export const AUTONOMY_LEVELS: readonly AutonomyOption[] = [
     {
         value: "strict",
-        name: "Strict",
-        description:
-            "Uses selected archive resources, CollectiveAccess records, and shared documents. If the evidence is insufficient, the assistant says so.",
         sources: ["high"]
     },
     {
         value: "balanced",
-        name: "Balanced",
-        description:
-            "Uses selected archive resources, CollectiveAccess records, and shared documents. Uses web search when available.",
         sources: ["high", "medium"]
     },
     {
         value: "open",
-        name: "Open",
-        description:
-            "Can also answer from the model's own knowledge. These answers have no source and are not verified.",
         sources: ["high", "medium", "low"]
     }
 ];
-
-export const CONFIDENCE_LABELS: Record<Source["confidence"], string> = {
-    high: "Resources and files",
-    medium: "Internet",
-    low: "Model knowledge"
-};
 
 /** Skeleton preset per confidence level: high = success, medium = warning, low = error. */
 export const CONFIDENCE_PRESETS: Record<Source["confidence"], string> = {

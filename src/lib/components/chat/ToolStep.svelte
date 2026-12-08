@@ -1,10 +1,14 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import type { ToolStep } from "$lib/chat/types";
 
     import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import WrenchIcon from "@lucide/svelte/icons/wrench";
     import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
+
+    const i18n = getI18n();
 
     let { step, active }: { step: ToolStep; active: boolean } = $props();
 
@@ -24,7 +28,12 @@
         const end = step.endedAt ? Date.parse(step.endedAt) : running ? now : null;
         if (end === null) return "";
         const seconds = Math.max(0, Math.round((end - Date.parse(step.startedAt)) / 1000));
-        return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+        return seconds < 60
+            ? i18n.t("tools.elapsedSeconds", { seconds })
+            : i18n.t("tools.elapsedMinutes", {
+                  minutes: Math.floor(seconds / 60),
+                  seconds: seconds % 60
+              });
     });
 
     /** Human-readable tool name: "search_resources" → "search resources". */
@@ -56,7 +65,13 @@
             <WrenchIcon class="size-4 shrink-0 opacity-70" />
         {/if}
         <span class="min-w-0 flex-1 truncate">
-            {running ? "Running" : step.isError ? "Problem in" : step.result ? "Used" : "Stopped"}
+            {running
+                ? i18n.t("tools.running")
+                : step.isError
+                  ? i18n.t("tools.problem")
+                  : step.result
+                    ? i18n.t("tools.used")
+                    : i18n.t("tools.stopped")}
             <span class="font-medium">{label}</span>
             {#if running && step.progress}
                 <span class="opacity-60"> — {step.progress.message}</span>
@@ -75,7 +90,9 @@
     {#if open}
         <div class="flex flex-col gap-2 border-t border-surface-200-800 p-3">
             <div>
-                <h4 class="mb-1 text-xs font-semibold uppercase opacity-60">Arguments</h4>
+                <h4 class="mb-1 text-xs font-semibold uppercase opacity-60">
+                    {i18n.t("tools.arguments")}
+                </h4>
                 <pre
                     class="max-h-48 overflow-auto rounded-base bg-surface-50-950 p-2 text-xs whitespace-pre-wrap">{pretty(
                         step.arguments
@@ -83,7 +100,9 @@
             </div>
             {#if step.result !== undefined}
                 <div>
-                    <h4 class="mb-1 text-xs font-semibold uppercase opacity-60">Result</h4>
+                    <h4 class="mb-1 text-xs font-semibold uppercase opacity-60">
+                        {i18n.t("common.result")}
+                    </h4>
                     <pre
                         class="max-h-64 overflow-auto rounded-base bg-surface-50-950 p-2 text-xs whitespace-pre-wrap">{pretty(
                             step.result

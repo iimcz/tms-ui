@@ -1,6 +1,10 @@
 <script lang="ts">
+    import { getI18n, translateKnown } from "$lib/i18n";
+
     import { onMount } from "svelte";
     import { api, type Role, type User } from "$lib/api";
+
+    const i18n = getI18n();
 
     let users = $state<User[]>([]);
     let roles = $state<Role[]>([]);
@@ -52,7 +56,7 @@
     async function save() {
         error = "";
         if (selectedRoles.length === 0) {
-            error = "Select at least one role.";
+            error = i18n.t("users.selectRole");
             return;
         }
         try {
@@ -90,7 +94,7 @@
     }
 
     async function remove(user: User) {
-        if (!confirm(`Delete user "${user.userName}"?`)) return;
+        if (!confirm(i18n.t("users.deleteConfirm", { name: user.userName }))) return;
         error = "";
         try {
             await api(`/api/users/${user.id}`, { method: "DELETE" });
@@ -112,17 +116,18 @@
     }
 
     function formatDate(value: string | null): string {
-        return value ? new Date(value).toLocaleString() : "—";
+        return value ? new Date(value).toLocaleString(i18n.locale) : "—";
     }
 </script>
 
 <svelte:head>
-    <title>Users — TMS</title>
+    <title>{i18n.t("users.title")}</title>
 </svelte:head>
 
 <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-    <h1 class="text-2xl font-bold">Users</h1>
-    <button class="btn preset-filled-primary-500" onclick={openCreate}>New user</button>
+    <h1 class="text-2xl font-bold">{i18n.t("nav.users")}</h1>
+    <button class="btn preset-filled-primary-500" onclick={openCreate}>{i18n.t("users.new")}</button
+    >
 </div>
 
 {#if error}
@@ -143,29 +148,40 @@
         }}
     >
         <header class="p-4">
-            <h2 class="h5">{editingUser ? `Edit "${editingUser.userName}"` : "Create user"}</h2>
+            <h2 class="h5">
+                {editingUser
+                    ? i18n.t("users.edit", { name: editingUser.userName })
+                    : i18n.t("users.create")}
+            </h2>
         </header>
         <article class="grid grid-cols-1 gap-4 p-4 md:grid-cols-2">
             <label class="label">
-                <span class="label-text">Username</span>
+                <span class="label-text">{i18n.t("login.username")}</span>
                 <input class="input" type="text" bind:value={userName} required />
             </label>
             <label class="label">
-                <span class="label-text">Email</span>
-                <input class="input" type="email" bind:value={email} placeholder="optional" />
+                <span class="label-text">{i18n.t("users.email")}</span>
+                <input
+                    class="input"
+                    type="email"
+                    bind:value={email}
+                    placeholder={i18n.t("users.emailOptional")}
+                />
             </label>
             <label class="label">
-                <span class="label-text">{editingUser ? "New password" : "Password"}</span>
+                <span class="label-text"
+                    >{editingUser ? i18n.t("users.newPassword") : i18n.t("login.password")}</span
+                >
                 <input
                     class="input"
                     type="password"
                     bind:value={password}
                     required={!editingUser}
-                    placeholder={editingUser ? "leave blank to keep" : ""}
+                    placeholder={editingUser ? i18n.t("users.leavePassword") : ""}
                 />
             </label>
             <fieldset class="fieldset">
-                <legend class="legend">Roles</legend>
+                <legend class="legend">{i18n.t("users.roles")}</legend>
                 <div class="flex flex-wrap gap-x-6 gap-y-2">
                     {#each roles as role (role.id)}
                         <label class="flex items-center gap-2">
@@ -175,42 +191,42 @@
                                 bind:group={selectedRoles}
                                 value={role.name}
                             />
-                            <span>{role.name}</span>
+                            <span>{translateKnown(i18n, `roles.${role.name}`, role.name)}</span>
                         </label>
                     {/each}
                 </div>
-                <p class="text-sm opacity-60">At least one role is required.</p>
+                <p class="text-sm opacity-60">{i18n.t("users.roleRequired")}</p>
             </fieldset>
         </article>
         <footer class="flex justify-end gap-2 p-4">
             <button type="button" class="btn preset-tonal" onclick={() => (editorOpen = false)}>
-                Cancel
+                {i18n.t("common.cancel")}
             </button>
             <button type="submit" class="btn preset-filled-primary-500">
-                {editingUser ? "Save" : "Create"}
+                {editingUser ? i18n.t("common.save") : i18n.t("common.create")}
             </button>
         </footer>
     </form>
 {/if}
 
 {#if loading}
-    <p class="py-16 text-center opacity-60">Loading…</p>
+    <p class="py-16 text-center opacity-60">{i18n.t("common.loading")}</p>
 {:else if users.length === 0}
     <div
         class="flex h-64 items-center justify-center rounded-lg border border-surface-200-800 bg-surface-100-900 text-lg opacity-60"
     >
-        No users yet.
+        {i18n.t("users.empty")}
     </div>
 {:else}
     <div class="table-wrap card preset-filled-surface-100-900">
         <table class="table table-zebra">
             <thead>
                 <tr>
-                    <th>Username</th>
-                    <th>Email</th>
-                    <th>Roles</th>
-                    <th>Last login</th>
-                    <th class="text-right!">Actions</th>
+                    <th>{i18n.t("login.username")}</th>
+                    <th>{i18n.t("users.email")}</th>
+                    <th>{i18n.t("users.roles")}</th>
+                    <th>{i18n.t("users.lastLogin")}</th>
+                    <th class="text-right!">{i18n.t("common.actions")}</th>
                 </tr>
             </thead>
             <tbody class="[&>tr]:hover:preset-tonal-primary">
@@ -221,7 +237,9 @@
                         <td>
                             <span class="flex flex-wrap gap-1">
                                 {#each user.roles as role (role)}
-                                    <span class="badge preset-tonal-primary">{role}</span>
+                                    <span class="badge preset-tonal-primary"
+                                        >{translateKnown(i18n, `roles.${role}`, role)}</span
+                                    >
                                 {/each}
                             </span>
                         </td>
@@ -232,13 +250,13 @@
                                     class="btn preset-tonal btn-xs"
                                     onclick={() => openEdit(user)}
                                 >
-                                    Edit
+                                    {i18n.t("common.edit")}
                                 </button>
                                 <button
                                     class="btn preset-tonal-error btn-xs"
                                     onclick={() => remove(user)}
                                 >
-                                    Delete
+                                    {i18n.t("common.delete")}
                                 </button>
                             </span>
                         </td>

@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { openAttachment } from "$lib/chat/attachments";
     import { autonomyOption } from "$lib/chat/autonomy";
     import { processing } from "$lib/chat/processing.svelte";
@@ -15,6 +17,8 @@
     import CopyIcon from "@lucide/svelte/icons/copy";
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
+
+    const i18n = getI18n();
 
     let {
         message,
@@ -48,7 +52,7 @@
             copied = true;
             setTimeout(() => (copied = false), 1500);
         } catch (e) {
-            console.warn("Cannot copy the answer.", e);
+            console.warn(i18n.t("chat.copyAnswerError"), e);
         }
     }
 
@@ -114,7 +118,7 @@
         {#if message.status === "queued"}
             <p class="flex items-center gap-2 text-sm opacity-70">
                 <LoaderIcon class="size-4 animate-spin" />
-                Waiting for the server
+                {i18n.t("chat.waiting")}
             </p>
         {/if}
 
@@ -146,7 +150,7 @@
         {#if live && reconnecting}
             <p class="mt-2 flex items-center gap-2 text-sm text-warning-600-400" role="status">
                 <LoaderIcon class="size-4 animate-spin" />
-                The connection dropped. Reconnecting…
+                {i18n.t("chat.reconnecting")}
             </p>
         {/if}
 
@@ -155,21 +159,23 @@
                 class="mt-2 flex flex-wrap items-center gap-2 rounded-base border border-error-500 px-3 py-2 text-sm"
                 role="alert"
             >
-                <span class="flex-1">{message.error ?? "The answer failed."}</span>
+                <span class="flex-1">{message.error ?? i18n.t("chat.answerFailed")}</span>
                 {#if canRegenerate}
-                    <button class="btn preset-tonal btn-sm" onclick={onregenerate}>Retry</button>
+                    <button class="btn preset-tonal btn-sm" onclick={onregenerate}
+                        >{i18n.t("common.retry")}</button
+                    >
                 {/if}
             </div>
         {:else if message.status === "stopped"}
-            <p class="mt-2 text-xs opacity-60">Stopped.</p>
+            <p class="mt-2 text-xs opacity-60">{i18n.t("chat.answerStopped")}</p>
         {/if}
 
         {#if !live && message.status !== "error" && message.status !== "lost"}
             <div class="mt-1 flex items-center gap-1 text-xs opacity-70">
                 <button
                     class="btn-icon btn-icon-sm hover:preset-tonal"
-                    title="Copy"
-                    aria-label="Copy the answer"
+                    title={i18n.t("common.copy")}
+                    aria-label={i18n.t("chat.copyAnswer")}
                     onclick={copy}
                 >
                     {#if copied}
@@ -181,15 +187,20 @@
                 {#if isLast && canRegenerate}
                     <button
                         class="btn-icon btn-icon-sm hover:preset-tonal"
-                        title="Regenerate"
-                        aria-label="Regenerate the answer"
+                        title={i18n.t("chat.regenerate")}
+                        aria-label={i18n.t("chat.regenerateAnswer")}
                         onclick={onregenerate}
                     >
                         <RefreshCwIcon class="size-4" />
                     </button>
                 {/if}
-                <span class="ml-1" title={autonomyOption(message.autonomyLevel).description}>
-                    {autonomyOption(message.autonomyLevel).name}
+                <span
+                    class="ml-1"
+                    title={i18n.t(
+                        `autonomy.${autonomyOption(message.autonomyLevel).value}.description`
+                    )}
+                >
+                    {i18n.t(`autonomy.${autonomyOption(message.autonomyLevel).value}.name`)}
                 </span>
             </div>
         {/if}

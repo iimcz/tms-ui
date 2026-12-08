@@ -1,6 +1,9 @@
 <script lang="ts">
     import { untrack } from "svelte";
     import { renderMarkdown } from "$lib/chat/markdown";
+    import { getI18n } from "$lib/i18n";
+
+    const i18n = getI18n();
 
     let {
         text,
@@ -17,6 +20,8 @@
     $effect(() => {
         const value = text;
         const isStreaming = streaming;
+        // The renderer localizes image link labels, including on the animation-frame path.
+        void i18n.locale;
         cancelAnimationFrame(frame);
         if (!isStreaming || !untrack(() => html)) {
             html = renderMarkdown(value, isStreaming);

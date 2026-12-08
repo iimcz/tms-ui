@@ -1,11 +1,15 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { chatUi } from "$lib/chat/ui.svelte";
 
     import BotIcon from "@lucide/svelte/icons/bot";
+
+    const i18n = getI18n();
 </script>
 
 <svelte:head>
-    <title>Assistant — TMS</title>
+    <title>{i18n.t("chat.title")}</title>
 </svelte:head>
 
 <div
@@ -13,10 +17,10 @@
 >
     <BotIcon class="size-12 opacity-60" />
     <div>
-        <h1 class="text-xl font-bold">Assistant</h1>
-        <p class="opacity-60">Open a conversation or start a new one.</p>
+        <h1 class="text-xl font-bold">{i18n.t("nav.assistant")}</h1>
+        <p class="opacity-60">{i18n.t("chat.empty")}</p>
     </div>
     <button class="btn preset-filled-primary-500" onclick={() => (chatUi.newDialogOpen = true)}>
-        New conversation
+        {i18n.t("chat.newConversation")}
     </button>
 </div>

@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getI18n } from "$lib/i18n";
+
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
@@ -10,6 +12,8 @@
     import PlusIcon from "@lucide/svelte/icons/plus";
     import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
+
+    const i18n = getI18n();
 
     let { onnew }: { onnew: () => void } = $props();
 
@@ -32,7 +36,7 @@
     });
 
     const groups = $derived.by(() => {
-        const result: { label: string; items: Conversation[] }[] = [];
+        const result: { label: ReturnType<typeof groupLabel>; items: Conversation[] }[] = [];
         for (const conversation of filtered) {
             const label = groupLabel(conversation.updatedAt);
             const group = result.find((item) => item.label === label);
@@ -42,22 +46,22 @@
         return result;
     });
 
-    function groupLabel(value: string): string {
+    function groupLabel(value: string) {
         const now = new Date();
         const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         const day = 24 * 60 * 60 * 1000;
         const time = new Date(value).getTime();
-        if (time >= startOfToday) return "Today";
-        if (time >= startOfToday - day) return "Yesterday";
-        if (time >= startOfToday - 6 * day) return "Last 7 days";
-        return "Older";
+        if (time >= startOfToday) return "today";
+        if (time >= startOfToday - day) return "yesterday";
+        if (time >= startOfToday - 6 * day) return "lastWeek";
+        return "older";
     }
 
     function formatTime(value: string): string {
         const date = new Date(value);
-        return groupLabel(value) === "Today"
-            ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : date.toLocaleDateString();
+        return groupLabel(value) === "today"
+            ? date.toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" })
+            : date.toLocaleDateString(i18n.locale);
     }
 
     function startRename(conversation: Conversation) {
@@ -120,9 +124,14 @@
 <div class="flex h-full min-h-0 flex-col gap-3">
     <button class="btn preset-filled-primary-500" onclick={onnew}>
         <PlusIcon class="size-5" />
-        <span>New conversation</span>
+        <span>{i18n.t("chat.newConversation")}</span>
     </button>
-    <input class="input" type="search" placeholder="Search conversations" bind:value={search} />
+    <input
+        class="input"
+        type="search"
+        placeholder={i18n.t("chat.searchConversations")}
+        bind:value={search}
+    />
 
     {#if error}
         <p class="text-sm text-error-500" role="alert">{error}</p>
@@ -130,16 +139,16 @@
 
     <nav class="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {#if !conversations.ready}
-            <p class="py-4 text-center text-sm opacity-60">Loading…</p>
+            <p class="py-4 text-center text-sm opacity-60">{i18n.t("common.loading")}</p>
         {:else if conversations.list.length === 0}
-            <p class="py-4 text-center text-sm opacity-60">No conversations yet.</p>
+            <p class="py-4 text-center text-sm opacity-60">{i18n.t("chat.noConversations")}</p>
         {:else if filtered.length === 0}
-            <p class="py-4 text-center text-sm opacity-60">No match.</p>
+            <p class="py-4 text-center text-sm opacity-60">{i18n.t("common.noMatch")}</p>
         {/if}
 
         {#each groups as group (group.label)}
             <h3 class="mt-3 mb-1 px-2 text-xs font-semibold uppercase opacity-60">
-                {group.label}
+                {i18n.t(`chat.group.${group.label}`)}
             </h3>
             <ul class="flex flex-col gap-0.5">
                 {#each group.items as conversation (conversation.id)}
@@ -153,7 +162,7 @@
                             <input
                                 class="m-1 input min-w-0 flex-1"
                                 maxlength={TITLE_MAX_LENGTH}
-                                aria-label="Conversation name"
+                                aria-label={i18n.t("chat.conversationName")}
                                 bind:value={renameValue}
                                 onkeydown={onRenameKey}
                                 onblur={commitRename}
@@ -171,7 +180,7 @@
                                     {#if turns.isRunning(conversation.id)}
                                         <LoaderIcon
                                             class="size-3.5 shrink-0 animate-spin"
-                                            aria-label="Answer in progress"
+                                            aria-label={i18n.t("chat.answerInProgress")}
                                         />
                                     {/if}
                                 </span>
@@ -182,7 +191,7 @@
                             <Menu onSelect={(details) => onAction(conversation, details.value)}>
                                 <Menu.Trigger
                                     class="btn-icon opacity-60 btn-icon-sm group-hover:opacity-100"
-                                    aria-label="Conversation actions"
+                                    aria-label={i18n.t("chat.conversationActions")}
                                 >
                                     <EllipsisIcon class="size-4" />
                                 </Menu.Trigger>
@@ -190,11 +199,13 @@
                                     <Menu.Positioner>
                                         <Menu.Content>
                                             <Menu.Item value="rename">
-                                                <Menu.ItemText>Rename</Menu.ItemText>
+                                                <Menu.ItemText
+                                                    >{i18n.t("common.rename")}</Menu.ItemText
+                                                >
                                             </Menu.Item>
                                             <Menu.Item value="delete">
                                                 <Menu.ItemText class="text-error-500">
-                                                    Delete
+                                                    {i18n.t("common.delete")}
                                                 </Menu.ItemText>
                                             </Menu.Item>
                                         </Menu.Content>
@@ -221,8 +232,13 @@
             <Dialog.Content
                 class="w-full max-w-lg space-y-4 card preset-filled-surface-100-900 p-5 shadow-xl"
             >
-                <Dialog.Title class="text-lg font-semibold">Delete chat</Dialog.Title>
-                <Dialog.Description>Delete “{toDelete?.title}” and its messages.</Dialog.Description
+                <Dialog.Title class="text-lg font-semibold"
+                    >{i18n.t("chat.deleteChat")}</Dialog.Title
+                >
+                <Dialog.Description
+                    >{i18n.t("chat.deleteDescription", {
+                        title: toDelete?.title ?? ""
+                    })}</Dialog.Description
                 >
                 <label class="flex items-start gap-2">
                     <input
@@ -231,11 +247,10 @@
                         bind:checked={deleteUploads}
                         disabled={deleting}
                     />
-                    <span>Also delete all files uploaded with this chat</span>
+                    <span>{i18n.t("chat.deleteUploads")}</span>
                 </label>
                 <p class="text-sm opacity-70">
-                    If you delete the files, other users will lose access and existing citations
-                    will stop opening.
+                    {i18n.t("chat.deleteUploadsHint")}
                 </p>
                 {#if deleteError}
                     <p class="text-error-500" role="alert">{deleteError}</p>
@@ -244,14 +259,14 @@
                     <button
                         class="btn preset-tonal"
                         disabled={deleting}
-                        onclick={() => (toDelete = null)}>Cancel</button
+                        onclick={() => (toDelete = null)}>{i18n.t("common.cancel")}</button
                     >
                     <button
                         class="btn preset-filled-error-500"
                         disabled={deleting}
                         onclick={remove}
                     >
-                        {deleting ? "Deleting…" : "Delete chat"}
+                        {deleting ? i18n.t("chat.deleting") : i18n.t("chat.deleteChat")}
                     </button>
                 </div>
             </Dialog.Content>

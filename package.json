@@ -38,6 +38,7 @@
         "prettier-plugin-tailwindcss": "^0.8.1",
         "svelte": "^5.56.1",
         "svelte-check": "^4.6.0",
+        "sveltekit-i18n": "^3.5.0",
         "tailwindcss": "^4.3.3",
         "typescript": "^6.0.3",
         "typescript-eslint": "^8.70.1",

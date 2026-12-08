@@ -1,3 +1,4 @@
+import { getClientI18n } from "$lib/i18n";
 import { API_BASE } from "./config";
 
 export interface Tokens {
@@ -112,13 +113,13 @@ class AuthState {
         if (!response.ok) {
             throw new Error(
                 response.status === 401
-                    ? "Invalid username or password."
-                    : `Login failed (${response.status}).`
+                    ? getClientI18n().t("login.invalid")
+                    : getClientI18n().t("login.failed", { status: response.status })
             );
         }
         const pair: TokenPair = await response.json();
         if (!accessTokenRoles(pair.accessToken).some((role) => UI_ROLES.includes(role))) {
-            throw new Error("Your account does not have access to this resource.");
+            throw new Error(getClientI18n().t("login.noAccess"));
         }
         this.setTokens({ accessToken: pair.accessToken, refreshToken: pair.refreshToken });
     }
